@@ -1,0 +1,8 @@
+# Python 3.11. facenet-pytorch 2.6 pins torch 2.2 / torchvision 0.17.
+# For the GPU build, install torch first from the PyTorch index (see README).
+torch==2.2.2
+torchvision==0.17.2
+facenet-pytorch==2.6.0
+scikit-learn
+onnxruntime
+pytest
