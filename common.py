@@ -6,6 +6,7 @@ import torch
 import torch.nn.functional as F
 from facenet_pytorch import InceptionResnetV1
 from sklearn.datasets import fetch_lfw_pairs
+from torchvision.io import decode_jpeg, encode_jpeg
 
 DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
 # shortcut: fixed 128x128 crop of the 250x250 LFW images instead of MTCNN / 5-point alignment;
@@ -46,14 +47,37 @@ class ArcFaceONNX:
         return F.normalize(torch.from_numpy(out), dim=1)
 
 
+class JpegDefense(torch.nn.Module):
+    """A model that JPEG re-encodes every input first (input-transformation defense, Guo et al. 2018).
+
+    Backward pass is the identity (BPDA, Athalye et al. 2018): JPEG has no useful gradient, so an attacker who
+    knows the defense approximates it by x -> x. The forward pass, and so every decision, is the real JPEG.
+    """
+
+    def __init__(self, model, quality):
+        super().__init__()
+        self.model, self.quality = model, quality
+
+    def forward(self, x):
+        jpeg = torch.stack([
+            decode_jpeg(encode_jpeg((xi.detach().cpu() * 255).round().to(torch.uint8), quality=self.quality))
+            for xi in x
+        ]).to(x.device, x.dtype) / 255
+        return self.model(x + (jpeg - x).detach())  # value: jpeg; gradient w.r.t. x: identity
+
+
 def load_model(name):
-    """'facenet-vggface2', 'facenet-casia' (differentiable) or 'arcface-r50' (black-box target only)."""
+    """'facenet-vggface2', 'facenet-casia' (differentiable) or 'arcface-r50' (black-box target only).
+    Suffix '-jpeg<q>' puts the model behind a JPEG defense of quality q, e.g. 'facenet-vggface2-jpeg75'."""
+    name, _, quality = name.partition("-jpeg")
     if name == "arcface-r50":
-        return ArcFaceONNX()
-    weights = {"facenet-vggface2": "vggface2", "facenet-casia": "casia-webface"}
-    if name not in weights:
-        raise ValueError(f"unknown model {name!r}; choose from {[*weights, 'arcface-r50']}")
-    return FaceModel(weights[name]).to(DEVICE)
+        model = ArcFaceONNX()
+    else:
+        weights = {"facenet-vggface2": "vggface2", "facenet-casia": "casia-webface"}
+        if name not in weights:
+            raise ValueError(f"unknown model {name!r}; choose from {[*weights, 'arcface-r50']}, optionally + '-jpeg<q>'")
+        model = FaceModel(weights[name]).to(DEVICE)
+    return JpegDefense(model, int(quality)) if quality else model
 
 
 def threshold_for(name):

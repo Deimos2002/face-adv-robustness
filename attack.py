@@ -1,6 +1,8 @@
 """Step 2-3: PGD crafted on surrogate model(s), success measured on a target model.
 
 surrogate == target -> white-box attack. surrogate != target -> black-box transfer: the attacker never queries the target.
+Defense: target facenet-vggface2-jpeg75 with surrogate facenet-vggface2 is the naive attack (attacker ignores the
+defense); with surrogate facenet-vggface2-jpeg75 it is the adaptive attack (BPDA through the JPEG step).
 """
 import argparse
 import csv
@@ -8,7 +10,7 @@ from pathlib import Path
 
 import torch
 
-from common import DEVICE, FaceModel, embed, load_model, load_pairs, similarity, threshold_for
+from common import DEVICE, embed, load_model, load_pairs, similarity, threshold_for
 from pgd import ensemble, pgd
 
 parser = argparse.ArgumentParser()
@@ -22,8 +24,8 @@ args = parser.parse_args()
 
 surrogate_names = args.surrogates.split(",")
 surrogates = [load_model(s) for s in surrogate_names]
-if not all(isinstance(m, FaceModel) for m in surrogates):
-    parser.error("surrogates must be differentiable models (facenet-*)")
+if not all(isinstance(m, torch.nn.Module) for m in surrogates):  # ArcFace is ONNX: no gradients
+    parser.error("surrogates must be differentiable models (facenet-*, optionally -jpeg<q>)")
 surrogate = ensemble(surrogates)
 target, thr = load_model(args.target), threshold_for(args.target)
 

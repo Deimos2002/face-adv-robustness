@@ -2,8 +2,18 @@ import pytest
 import torch
 import torch.nn.functional as F
 
+from common import JpegDefense
 from metrics import rates, threshold_at_far
 from pgd import ensemble, pgd
+
+
+def test_jpeg_defense_forward_is_jpeg_and_backward_is_identity():
+    x = F.interpolate(torch.rand(2, 3, 8, 8), size=32, mode="bilinear").requires_grad_(True)
+    y = JpegDefense(lambda z: z, quality=50)(x)  # identity "model" exposes the JPEG output
+    assert not torch.allclose(y, x, atol=1e-3)  # JPEG really changed the image
+    assert torch.allclose(y * 255, (y * 255).round(), atol=1e-4)  # and quantised it to 8 bits
+    y.sum().backward()
+    assert torch.equal(x.grad, torch.ones_like(x))  # BPDA: gradient passes straight through
 
 
 def test_ensemble_dot_product_is_mean_cosine_similarity():
