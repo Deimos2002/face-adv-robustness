@@ -5,7 +5,7 @@ from pathlib import Path
 import torch
 import torch.nn.functional as F
 from facenet_pytorch import InceptionResnetV1
-from sklearn.datasets import fetch_lfw_pairs
+from sklearn.datasets import fetch_lfw_pairs, fetch_lfw_people, get_data_home
 from torchvision.io import decode_jpeg, encode_jpeg
 
 DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
@@ -14,6 +14,7 @@ DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
 CROP = (slice(68, 196), slice(61, 189))
 ARCFACE_PATH = Path("models/w600k_r50.onnx")
 ARCFACE_URL = "https://github.com/deepinsight/insightface/releases/download/v0.7/buffalo_l.zip"
+AT_PATH = Path("models/facenet-vggface2-at.pt")  # written by train_at.py
 
 
 class FaceModel(torch.nn.Module):
@@ -67,17 +68,66 @@ class JpegDefense(torch.nn.Module):
 
 
 def load_model(name):
-    """'facenet-vggface2', 'facenet-casia' (differentiable) or 'arcface-r50' (black-box target only).
+    """'facenet-vggface2', 'facenet-casia', 'facenet-vggface2-at' (adversarially fine-tuned, see train_at.py),
+    all differentiable, or 'arcface-r50' (black-box target only).
     Suffix '-jpeg<q>' puts the model behind a JPEG defense of quality q, e.g. 'facenet-vggface2-jpeg75'."""
     name, _, quality = name.partition("-jpeg")
     if name == "arcface-r50":
         model = ArcFaceONNX()
     else:
-        weights = {"facenet-vggface2": "vggface2", "facenet-casia": "casia-webface"}
+        weights = {"facenet-vggface2": "vggface2", "facenet-casia": "casia-webface", "facenet-vggface2-at": "vggface2"}
         if name not in weights:
             raise ValueError(f"unknown model {name!r}; choose from {[*weights, 'arcface-r50']}, optionally + '-jpeg<q>'")
-        model = FaceModel(weights[name]).to(DEVICE)
+        model = FaceModel(weights[name])
+        if name.endswith("-at"):
+            if not AT_PATH.exists():
+                raise FileNotFoundError(f"{AT_PATH} missing: run python train_at.py")
+            model.net.load_state_dict(torch.load(AT_PATH, map_location="cpu"))
+        model = model.to(DEVICE)
     return JpegDefense(model, int(quality)) if quality else model
+
+
+def pair_names(subset):
+    """Identity names in each LFW pair ('train' or 'test'), in the same order as load_pairs(subset)."""
+    file = {"train": "pairsDevTrain.txt", "test": "pairsDevTest.txt"}[subset]
+    rows = [line.split() for line in (Path(get_data_home()) / "lfw_home" / file).read_text().splitlines()]
+    # lines: "name i j" (same person) or "name1 i name2 j"; sklearn writes names with spaces, the files with underscores
+    return [{r[0].replace("_", " ")} if len(r) == 3 else {r[0].replace("_", " "), r[2].replace("_", " ")}
+            for r in rows if len(r) > 2]
+
+
+def load_people(exclude):
+    """LFW images of people with >= 2 images, minus the names in `exclude`: (N, 3, 128, 128) in [0, 1] and identity ids."""
+    d = fetch_lfw_people(min_faces_per_person=2, color=True, resize=1.0, slice_=CROP)
+    keep = torch.tensor([d.target_names[t] not in exclude for t in d.target])
+    images = torch.from_numpy(d.images).float().permute(0, 3, 1, 2)[keep]
+    if images.max() > 1:  # sklearn versions differ on 0-255 vs 0-1
+        images = images / 255
+    return images, torch.from_numpy(d.target)[keep]
+
+
+def sample_pairs(labels, n, gen):
+    """n shuffled index pairs into labels, half same identity, half different, identities drawn uniformly
+    (so the few people with hundreds of photos do not dominate). Returns (i1, i2, same)."""
+    groups = [torch.nonzero(labels == u).flatten() for u in labels.unique()]
+    pick = lambda k: torch.randint(k, (1,), generator=gen).item()
+    i1, i2 = [], []
+    for _ in range(n // 2):  # genuine: two different photos of one person
+        g = groups[pick(len(groups))]
+        a, b = torch.randperm(len(g), generator=gen)[:2]
+        i1.append(g[a].item()), i2.append(g[b].item())
+    for _ in range(n - n // 2):  # impostor: one photo each of two different people
+        ga = pick(len(groups))
+        gb = (ga + 1 + pick(len(groups) - 1)) % len(groups)
+        i1.append(groups[ga][pick(len(groups[ga]))].item()), i2.append(groups[gb][pick(len(groups[gb]))].item())
+    same = torch.arange(n) < n // 2
+    order = torch.randperm(n, generator=gen)
+    return torch.tensor(i1)[order], torch.tensor(i2)[order], same[order]
+
+
+def at_calibration_split(n):
+    """Every 5th LFW train pair: kept out of adversarial training and used only to calibrate -at models' thresholds."""
+    return torch.arange(n) % 5 == 0
 
 
 def threshold_for(name):

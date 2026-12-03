@@ -54,6 +54,13 @@ python attack.py --surrogates facenet-vggface2,facenet-casia --target arcface-r5
 python baseline.py --model facenet-vggface2-jpeg10
 python attack.py --surrogates facenet-vggface2 --target facenet-vggface2-jpeg10
 python attack.py --surrogates facenet-vggface2-jpeg10 --target facenet-vggface2-jpeg10
+
+# 5. adversarial fine-tuning -> models/facenet-vggface2-at.pt, then the same evaluation plus two masking checks
+python train_at.py
+python baseline.py --model facenet-vggface2-at
+python attack.py --surrogates facenet-vggface2-at --target facenet-vggface2-at
+python attack.py --surrogates facenet-vggface2-at --target facenet-vggface2-at --steps 100 --eps 0,4,8,16
+python attack.py --surrogates facenet-vggface2 --target facenet-vggface2-at
 ```
 
 Each attack run writes `results/attack_<surrogates>_to_<target>.csv` and prints a markdown table.
@@ -123,6 +130,47 @@ Random-noise control stays at or below 4 % in every defended setting.
 
 **Reading:** mild JPEG (75, 30) is nearly free on clean data but is not a defense: the naive attack already succeeds at 4-8/255. Strong JPEG (10) costs 6 points of TAR and, against the naive attack, looks like a real defense (impersonation at 8/255 drops from 100 % to 21.5 %). The adaptive attack takes that back: 84.5 % at 8/255 and 100 % at 16/255. The protection came from the attacker not knowing the defense, not from robustness. This is the obfuscated-gradients result of Athalye et al. reproduced on face verification, and why a defense evaluated only against non-adaptive attacks proves little.
 
+### Defense 2: adversarial fine-tuning
+
+`train_at.py` fine-tunes facenet-vggface2 (Madry et al. 2017) on LFW people who appear in no evaluation or calibration pair, drawing fresh pairs every epoch. For every pair, PGD-5 at 8/255 finds the worst-case probe (dodging for genuine pairs, impersonation for impostors), and the model learns to decide both the clean and the attacked pair correctly. Nothing is hidden from the attacker, so white-box PGD is already the adaptive attack. Two gradient-masking checks from Athalye et al.: PGD-100 should not beat PGD-20 by much, and transfer from the original model should be weaker than white-box. Results of the earlier attempts are kept in `results/first-attempt/` and `results/attempt-2/`; the files in `results/` are attempt 3.
+
+| Clean (LFW test) | TAR | FAR | Accuracy |
+|---|---|---|---|
+| No defense | 99.2 % | 1.8 % | 98.7 % |
+| Attempt 1: no anchor, threshold set on the training pairs | 94.4 % | **26.4 %** | 84.0 % |
+| Attempt 2: anchor weight 5, threshold on held-out train pairs | 97.2 % | 1.2 % | 98.0 % |
+| Attempt 3: 4,912 photos of 937 unseen-in-eval people, fresh pairs, anchor 1 | 82.6 % | 2.0 % | 90.3 % |
+
+| Impersonation success | eps 2/255 | 4/255 | 8/255 | 16/255 |
+|---|---|---|---|---|
+| No defense, white-box | 81.5 % | 100 % | 100 % | 100 % |
+| Attempt 1, PGD-20 / PGD-100 | 16.0 % / - | 37.0 / 37.5 % | 66.5 / 68.0 % | 95.0 / 96.5 % |
+| Attempt 1, transfer from original model | 1.0 % | 3.0 % | 5.5 % | 8.5 % |
+| Attempt 2, PGD-20 / PGD-100 | 29.5 % / - | 65.5 / 68.5 % | 96.0 / 98.0 % | 99.0 / 100 % |
+| Attempt 2, transfer from original model | 6.5 % | 12.5 % | 18.0 % | 21.5 % |
+| Attempt 2, random-noise control | 0.5 % | 2.0 % | 6.5 % | 9.5 % |
+| **Attempt 3, PGD-20 / PGD-100** | **1.5 % / -** | **7.0 / 7.0 %** | **20.0 / 22.0 %** | 68.0 / 71.0 % |
+| Attempt 3, transfer from original model | 0 % | 0 % | 0.5 % | 2.0 % |
+| Attempt 3, random-noise control | 0 % | 0 % | 0 % | 0 % |
+| For comparison: JPEG 10, adaptive (BPDA) | 6.5 % | 27.5 % | 84.5 % | 100 % |
+
+| Dodging success | eps 2/255 | 4/255 | 8/255 | 16/255 |
+|---|---|---|---|---|
+| No defense, white-box | 85.5 % | 100 % | 100 % | 100 % |
+| Attempt 1, PGD-20 | 3.0 % | 12.0 % | 42.5 % | 92.5 % |
+| Attempt 2, PGD-20 | 71.0 % | 94.0 % | 99.5 % | 100 % |
+| Attempt 2, random-noise control | 0.5 % | 1.0 % | 12.5 % | 35.0 % |
+| Attempt 3, PGD-20 / PGD-100 | 21.5 % / - | 46.5 / 47.5 % | 86.5 / 88.0 % | 100 / 100 % |
+| Attempt 3, random-noise control | 0.5 % | 0 % | 1.5 % | 3.5 % |
+
+**Reading:**
+- **No gradient masking in any attempt:** PGD-100 adds at most 3 points over PGD-20, and transfer stays well below white-box. Whatever robustness there is, is real.
+- **Attempt 1** buys real robustness (impersonation at 4/255: 100 % -> 37 %) but wrecks the clean system: with the threshold set on pairs the model had memorised, it accepts 26 % of impostors on new people. That calibration was a methodology error; its attack numbers are not comparable.
+- **Attempt 2** keeps the clean system (98.0 % accuracy, 1.2 % FAR) through the anchor and honest calibration, but most of the robustness is gone: gains only at 2-4/255. It also becomes more sensitive to plain noise (35 % dodging from random noise at 16/255), because its higher threshold leaves genuine pairs closer to the boundary.
+- **Attempt 3** trains on identity-labelled photos instead of a fixed pair list: every LFW person with >= 2 photos except anyone in the test or calibration pairs (4,912 photos, 937 people), with 4,000 fresh pairs per epoch. It is the first defense that survives the adaptive attack: impersonation at 8/255 falls from 100 % to 20 % (22 % with PGD-100), against 84.5 % for JPEG 10 under BPDA, with no sign of gradient masking (PGD-100 within 3 points of PGD-20, transfer at most 2 %, noise 0 %).
+- **The price is clean accuracy:** TAR drops from 99.2 % to 82.6 % at 2 % FAR, so about 1 genuine user in 6 is rejected. The defense is also lopsided: impersonation (the access-control threat) is well defended, dodging much less (86.5 % at 8/255), partly because the stricter threshold (0.56 vs 0.41) leaves genuine pairs closer to the boundary.
+- **The trade-off is the finding:** robustness bought by adversarial training is real but costs clean accuracy, and the price falls with more data. Excluding every evaluation identity left only 937 people; published adversarial training for faces uses hundreds of thousands of identity-labelled images (e.g. CASIA-WebFace in RobFR).
+
 ## Roadmap
 
 Minimal version:
@@ -132,7 +180,9 @@ Minimal version:
 - [ ] Better transfer: momentum (MI-FGSM) and input diversity (DI), then compare with Sibling-Attack / DPA ideas
 - [x] One defense (JPEG re-encoding at quality 75 / 30 / 10), clean accuracy cost
 - [x] Adaptive attack against that defense (BPDA, Athalye et al. 2018)
-- [ ] A defense that survives adaptive attacks: adversarial fine-tuning (Madry et al. 2017)
+- [x] Adversarial fine-tuning (Madry et al. 2017) on 1,760 fixed pairs: robust or accurate, not both
+- [x] Adversarial fine-tuning on 4,912 identity-labelled photos: survives the adaptive attack, costs 16.6 points of TAR
+- [ ] Larger training set (e.g. CASIA-WebFace) to cut the clean-accuracy cost
 - [ ] Technical report
 
 Full version:

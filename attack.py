@@ -62,7 +62,8 @@ for mode, (mask, sign) in modes.items():
         print(rows[-1])
 
 Path("results").mkdir(exist_ok=True)
-with open(f"results/attack_{'+'.join(surrogate_names)}_to_{args.target}.csv", "w", newline="") as f:
+steps_suffix = "" if args.steps == 20 else f"_pgd{args.steps}"
+with open(f"results/attack_{'+'.join(surrogate_names)}_to_{args.target}{steps_suffix}.csv", "w", newline="") as f:
     w = csv.DictWriter(f, fieldnames=rows[0].keys())
     w.writeheader()
     w.writerows(rows)

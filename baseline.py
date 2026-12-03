@@ -3,7 +3,7 @@ import argparse
 import json
 from pathlib import Path
 
-from common import load_model, load_pairs, similarity
+from common import at_calibration_split, load_model, load_pairs, similarity
 from metrics import rates, threshold_at_far
 
 FAR = 0.01  # 0.1 % would rest on ~1 impostor pair out of LFW train's 1100: too noisy to report
@@ -14,6 +14,9 @@ args = parser.parse_args()
 
 model = load_model(args.model)
 a, b, same = load_pairs("train")
+if "-at" in args.model:  # an adversarially trained model has seen the other train pairs: calibrate on held-out ones only
+    keep = at_calibration_split(len(a))
+    a, b, same = a[keep], b[keep], same[keep]
 thr = threshold_at_far(similarity(model, a, b), same, FAR)
 
 a, b, same = load_pairs("test")

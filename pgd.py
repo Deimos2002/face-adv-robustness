@@ -13,6 +13,7 @@ def pgd(model, x, ref_emb, eps, steps=20, sign=-1):
 
     sign = -1 pushes model(x) away from ref_emb (dodging: a genuine pair is rejected);
     sign = +1 pulls it towards ref_emb (impersonation: an impostor pair is accepted).
+    sign may also be a (N, 1, 1, 1) tensor of +-1, one direction per pair (used by adversarial training).
     """
     if eps == 0:
         return x.clone()

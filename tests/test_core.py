@@ -2,7 +2,15 @@ import pytest
 import torch
 import torch.nn.functional as F
 
-from common import JpegDefense
+from common import JpegDefense, sample_pairs
+
+
+def test_sample_pairs_gives_half_genuine_half_impostor():
+    labels = torch.tensor([0, 0, 1, 1, 1, 2, 2, 3, 3])
+    i1, i2, same = sample_pairs(labels, 40, torch.Generator().manual_seed(0))
+    assert same.sum() == 20
+    assert torch.equal(labels[i1] == labels[i2], same)  # genuine pairs share an identity, impostors never do
+    assert (i1[same] != i2[same]).all()  # a genuine pair is two different photos
 from metrics import rates, threshold_at_far
 from pgd import ensemble, pgd
 
@@ -48,3 +56,17 @@ def test_pgd_stays_in_budget_and_moves_similarity_the_right_way(sign):
     assert adv.min() >= 0 and adv.max() <= 1
     clean_sim, adv_sim = (model(x) * ref).sum(1), (model(adv) * ref).sum(1)
     assert ((adv_sim - clean_sim) * sign > 0).all()
+
+
+def test_pgd_per_pair_sign_moves_each_pair_its_own_way():
+    torch.manual_seed(0)
+    net = torch.nn.Sequential(torch.nn.Conv2d(3, 8, 3), torch.nn.Flatten(), torch.nn.Linear(8 * 14 * 14, 16))
+    model = lambda x: F.normalize(net(x), dim=1)
+    x, y = torch.rand(2, 4, 3, 16, 16)
+    ref = model(y).detach()
+    sign = torch.tensor([-1.0, 1.0, -1.0, 1.0]).view(-1, 1, 1, 1)
+
+    adv = pgd(model, x, ref, 4 / 255, steps=10, sign=sign)
+
+    delta = (model(adv) * ref).sum(1) - (model(x) * ref).sum(1)
+    assert (delta * sign.flatten() > 0).all()
