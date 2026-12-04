@@ -3,6 +3,8 @@ import torch
 import torch.nn.functional as F
 
 from common import JpegDefense, sample_pairs
+from metrics import mcnemar_p, rates, threshold_at_far, threshold_at_tar, wilson
+from pgd import diverse, ensemble, pgd
 
 
 def test_sample_pairs_gives_half_genuine_half_impostor():
@@ -11,8 +13,6 @@ def test_sample_pairs_gives_half_genuine_half_impostor():
     assert same.sum() == 20
     assert torch.equal(labels[i1] == labels[i2], same)  # genuine pairs share an identity, impostors never do
     assert (i1[same] != i2[same]).all()  # a genuine pair is two different photos
-from metrics import rates, threshold_at_far
-from pgd import ensemble, pgd
 
 
 def test_jpeg_defense_forward_is_jpeg_and_backward_is_identity():
@@ -41,8 +41,51 @@ def test_threshold_at_far_accepts_at_most_far_of_impostors():
     assert rates(sim, same, threshold_at_far(sim, same, far=0.0))["far"] == 0.0
 
 
+def test_threshold_at_tar_accepts_exactly_the_requested_share_of_genuine_pairs():
+    sim = torch.tensor([0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2, 0.1, 0.05, 0.95, 0.85])
+    same = torch.tensor([True] * 10 + [False] * 2)
+    for tar in (0.1, 0.5, 0.7, 1.0):  # 0.7 * 10 = 7.000000000000001 in floating point: must still give 7 pairs
+        assert rates(sim, same, threshold_at_tar(sim, same, tar))["tar"] == pytest.approx(tar)
+
+
+def test_wilson_interval_matches_hand_computed_values():
+    assert wilson(0, 200) == pytest.approx((0.0, 0.01885), abs=1e-5)  # upper bound z^2 / (n + z^2)
+    assert wilson(100, 200) == pytest.approx((0.43136, 0.56864), abs=1e-5)
+    lo, hi = wilson(200, 200)
+    assert hi == 1.0 and lo == pytest.approx(1 - 0.01885, abs=1e-5)  # symmetric to 0 / 200
+
+
+def test_mcnemar_exact_p_value():
+    assert mcnemar_p(0, 10) == pytest.approx(2 * 0.5 ** 10)  # all 10 discordant pairs go one way
+    assert mcnemar_p(5, 5) == 1.0 and mcnemar_p(0, 0) == 1.0
+    assert mcnemar_p(3, 9) == pytest.approx(mcnemar_p(9, 3))
+
+
+def test_diverse_keeps_shape_and_is_identity_when_off():
+    x = torch.rand(4, 3, 20, 20)
+    assert diverse(x, 0.0) is x
+    torch.manual_seed(0)
+    y = diverse(x, 1.0)
+    assert y.shape == x.shape and not torch.equal(y, x)
+
+
+def test_pgd_without_new_options_draws_the_same_random_numbers():
+    """momentum=0 and diversity=0 must reproduce plain PGD bit for bit, so earlier result CSVs stay valid."""
+    torch.manual_seed(0)
+    net = torch.nn.Sequential(torch.nn.Conv2d(3, 8, 3), torch.nn.Flatten(), torch.nn.Linear(8 * 14 * 14, 16))
+    model = lambda x: F.normalize(net(x), dim=1)
+    x, y = torch.rand(2, 4, 3, 16, 16)
+    ref = model(y).detach()
+    torch.manual_seed(1)
+    plain = pgd(model, x, ref, 4 / 255, steps=5, sign=1)
+    torch.manual_seed(1)
+    off = pgd(model, x, ref, 4 / 255, steps=5, sign=1, momentum=0.0, diversity=0.0)
+    assert torch.equal(plain, off)
+
+
+@pytest.mark.parametrize("momentum,diversity", [(0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (1.0, 0.5)])
 @pytest.mark.parametrize("sign", [-1, +1])
-def test_pgd_stays_in_budget_and_moves_similarity_the_right_way(sign):
+def test_pgd_stays_in_budget_and_moves_similarity_the_right_way(sign, momentum, diversity):
     torch.manual_seed(0)
     net = torch.nn.Sequential(torch.nn.Conv2d(3, 8, 3), torch.nn.Flatten(), torch.nn.Linear(8 * 14 * 14, 16))
     model = lambda x: F.normalize(net(x), dim=1)  # stand-in for the face model: unit-norm embeddings
@@ -50,7 +93,7 @@ def test_pgd_stays_in_budget_and_moves_similarity_the_right_way(sign):
     ref = model(y).detach()
     eps = 4 / 255
 
-    adv = pgd(model, x, ref, eps, steps=10, sign=sign)
+    adv = pgd(model, x, ref, eps, steps=10, sign=sign, momentum=momentum, diversity=diversity)
 
     assert (adv - x).abs().max() <= eps + 1e-6
     assert adv.min() >= 0 and adv.max() <= 1
