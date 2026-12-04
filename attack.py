@@ -3,6 +3,10 @@
 surrogate == target -> white-box attack. surrogate != target -> black-box transfer: the attacker never queries the target.
 Defense: target facenet-vggface2-jpeg75 with surrogate facenet-vggface2 is the naive attack (attacker ignores the
 defense); with surrogate facenet-vggface2-jpeg75 it is the adaptive attack (BPDA through the JPEG step).
+--momentum / --di turn PGD into MI / DI / MI-DI transfer attacks (see pgd.py); everything else stays the same.
+
+Writes results/attack_<surrogates>_to_<target><suffix>.csv (one row per mode and eps) and
+results/pairs/<same name>.csv (one row per attacked pair: which pairs flipped, for paired tests with report.py).
 """
 import argparse
 import csv
@@ -20,6 +24,11 @@ parser.add_argument("--n", type=int, default=200, help="pairs attacked per mode"
 parser.add_argument("--steps", type=int, default=20)
 parser.add_argument("--eps", default="0,1,2,4,8,16", help="comma-separated L-inf budgets, in 1/255 units")
 parser.add_argument("--batch", type=int, default=32)
+parser.add_argument("--momentum", type=float, default=0.0, help="MI-FGSM decay, e.g. 1.0 (0 = plain PGD)")
+parser.add_argument("--di", type=float, default=0.0, help="input-diversity probability, e.g. 0.5 (0 = off)")
+parser.add_argument("--sample", choices=["random", "first"], default="random",
+                    help="attack a seeded random sample of the eligible pairs, or the first n in LFW file order (sorted by name)")
+parser.add_argument("--seed", type=int, default=0, help="seed of the random pair sample")
 args = parser.parse_args()
 
 surrogate_names = args.surrogates.split(",")
@@ -39,35 +48,47 @@ modes = {
     "impersonation": (~same & (sim <= thr), +1),  # impostor pair, rejected -> make it accepted
 }
 
+# pairsDevTest.txt is sorted by name, so the first n eligible pairs cover only a few identities. One fixed shuffle of
+# all test pairs, filtered per target, keeps the same seed's samples as alike as possible across targets.
+order = torch.randperm(len(a), generator=torch.Generator().manual_seed(args.seed)) if args.sample == "random" else torch.arange(len(a))
+
 torch.manual_seed(0)
 noise_gen = torch.Generator().manual_seed(1)  # separate stream, so adding the control leaves the PGD random starts unchanged
-rows = []
+rows, pair_rows = [], []
 for mode, (mask, sign) in modes.items():
-    idx = mask.nonzero().squeeze(1)[: args.n]
+    idx = order[mask[order]][: args.n]
     ref_surrogate, ref_target = embed(surrogate, b[idx]), embed(target, b[idx])
 
-    def success_rate(x):
+    def flipped(x):
         s = (embed(target, x) * ref_target).sum(1)
-        return round((s <= thr if sign < 0 else s > thr).float().mean().item(), 4)
+        return s <= thr if sign < 0 else s > thr
 
     for eps in (float(e) for e in args.eps.split(",")):
         x_adv = torch.cat([
-            pgd(surrogate, a[idx[i:i + args.batch]].to(DEVICE), ref_surrogate[i:i + args.batch].to(DEVICE), eps / 255, args.steps, sign).cpu()
+            pgd(surrogate, a[idx[i:i + args.batch]].to(DEVICE), ref_surrogate[i:i + args.batch].to(DEVICE), eps / 255, args.steps, sign,
+                args.momentum, args.di).cpu()
             for i in range(0, len(idx), args.batch)
         ])
         # Control: random +-eps per pixel, the same L-inf size as a saturated PGD perturbation but with no gradient behind it.
         x_rand = (a[idx] + eps / 255 * (torch.randint(0, 2, a[idx].shape, generator=noise_gen) * 2 - 1)).clamp(0, 1)
+        hit, noise_hit = flipped(x_adv), flipped(x_rand)
         rows.append({"surrogates": "+".join(surrogate_names), "target": args.target, "mode": mode, "eps_255": eps,
-                     "success_rate": success_rate(x_adv), "random_noise_rate": success_rate(x_rand), "n": len(idx)})
+                     "success_rate": round(hit.float().mean().item(), 4),
+                     "random_noise_rate": round(noise_hit.float().mean().item(), 4), "n": len(idx)})
+        pair_rows += [{"mode": mode, "eps_255": eps, "pair": p, "success": int(h), "noise_success": int(nh)}
+                      for p, h, nh in zip(idx.tolist(), hit.tolist(), noise_hit.tolist())]
         print(rows[-1])
 
-Path("results").mkdir(exist_ok=True)
-steps_suffix = "" if args.steps == 20 else f"_pgd{args.steps}"
-with open(f"results/attack_{'+'.join(surrogate_names)}_to_{args.target}{steps_suffix}.csv", "w", newline="") as f:
-    w = csv.DictWriter(f, fieldnames=rows[0].keys())
-    w.writeheader()
-    w.writerows(rows)
+Path("results/pairs").mkdir(parents=True, exist_ok=True)
+suffix = ("" if args.steps == 20 else f"_pgd{args.steps}") + (f"_mi{args.momentum:g}" if args.momentum else "") + (
+    f"_di{args.di:g}" if args.di else "") + ("_first" if args.sample == "first" else f"_seed{args.seed}" if args.seed else "")
+name = f"attack_{'+'.join(surrogate_names)}_to_{args.target}{suffix}.csv"
+for path, table in ((f"results/{name}", rows), (f"results/pairs/{name}", pair_rows)):
+    with open(path, "w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=table[0].keys())
+        w.writeheader()
+        w.writerows(table)
 
-print(f"\n{'+'.join(surrogate_names)} -> {args.target}\n| mode | eps (/255) | PGD success | random-noise success | n |\n|---|---|---|---|---|")
+print(f"\n{name} (python report.py adds 95 % intervals)\n| mode | eps (/255) | attack success | random-noise success | n |\n|---|---|---|---|---|")
 for r in rows:
     print(f"| {r['mode']} | {r['eps_255']:g} | {r['success_rate']:.1%} | {r['random_noise_rate']:.1%} | {r['n']} |")
