@@ -1,0 +1,13 @@
+surrogates,target,mode,eps_255,success_rate,random_noise_rate,n
+facenet-vggface2-at75,facenet-vggface2-at75,dodging,0.0,0.0,0.0,200
+facenet-vggface2-at75,facenet-vggface2-at75,dodging,1.0,0.045,0.0,200
+facenet-vggface2-at75,facenet-vggface2-at75,dodging,2.0,0.16,0.0,200
+facenet-vggface2-at75,facenet-vggface2-at75,dodging,4.0,0.53,0.0,200
+facenet-vggface2-at75,facenet-vggface2-at75,dodging,8.0,0.965,0.0,200
+facenet-vggface2-at75,facenet-vggface2-at75,dodging,16.0,1.0,0.0,200
+facenet-vggface2-at75,facenet-vggface2-at75,impersonation,0.0,0.0,0.0,200
+facenet-vggface2-at75,facenet-vggface2-at75,impersonation,1.0,0.015,0.0,200
+facenet-vggface2-at75,facenet-vggface2-at75,impersonation,2.0,0.06,0.0,200
+facenet-vggface2-at75,facenet-vggface2-at75,impersonation,4.0,0.21,0.0,200
+facenet-vggface2-at75,facenet-vggface2-at75,impersonation,8.0,0.6,0.0,200
+facenet-vggface2-at75,facenet-vggface2-at75,impersonation,16.0,0.945,0.0,200
