@@ -81,6 +81,7 @@ python report.py results/pairs/attack_facenet-vggface2_to_facenet-casia.csv resu
 # 9. the same headline runs on other pair samples -> results/attack_..._seed<s>.csv (ArcFace runs with --eps 0,8,16)
 python attack.py --seed 1
 python attack.py --seed 1 --surrogates facenet-vggface2 --target arcface-r50 --eps 0,8,16 --momentum 1 --di 0.5
+python attack.py --pgd-seed 1  # same pairs, other PGD random start -> ..._pgdseed1.csv
 
 # 10. robustness dial without retraining: weights pct % of the way to the AT model (pct = 25, 50, 75, 90)
 python baseline.py --model facenet-vggface2-at75
@@ -317,6 +318,7 @@ Every table above attacks one random sample of 200 pairs (seed 0). To see how mu
 - **Cells are stable to a few points.** Over all 64 cells run on the three seeds, 55 vary by 5 points or less and the largest range is 8.5 points (casia PGD impersonation at 4/255: 23.5 / 31.0 / 22.5 %). That is within what the Wilson intervals already allow for n = 200.
 - **Every paired finding holds on every seed.** MI + DI beats PGD on ArcFace at 8 and 16/255, both modes (McNemar p <= 2e-6 on seeds 1 and 2), and on casia impersonation at 4-16/255 (p <= 0.012). BPDA beats the naive attack on JPEG 10 at 8/255 (p <= 3e-36). The fine-tuned model's 27-29 % impersonation at 8/255 is the same on all three samples.
 - **Seed 0 was the high sample for plain PGD to ArcFace** (23.0 % against 18.5 % on the other two), so the MI + DI gain there is 1.6x on seed 0 and 2x on seeds 1 and 2.
+- **PGD's own randomness matters less than the pair sample.** The same headline runs plus the 75 % dial point, repeated on the seed-0 pairs with `--pgd-seed 1` and `--pgd-seed 2` (a different random start, and different DI draws; files `*_pgdseed<s>.csv`): over 66 cells, 54 vary by 2 points or less and 65 by 5 or less. White-box cells are nearly deterministic (vggface2, the AT model and the 75 % point: at most 1.5 points). Transfer cells move more, up to 6.5 points (ArcFace MI + DI dodging at 16/255: 62.0 / 68.5 / 67.0 %). For ArcFace MI + DI, PGD seed 0 was the lowest of the three in all four cells (impersonation at 16/255: 36.0 / 38.5 / 38.5 %), so the tables slightly understate that attack.
 - **The three samples are not independent.** They are drawn from the same ~490 eligible pairs, so two seeds share about 80 of their 200 pairs. The seed range is a lower bound on the sampling spread, not a confidence interval.
 
 ## Threats to validity
@@ -343,7 +345,7 @@ Minimal version:
 - [x] Robustness at matched clean TAR (`scores.py`, `operating_points.py`)
 - [x] Attack a seeded random pair sample instead of the alphabetical first 200 (`--sample`, `--seed`)
 - [x] Repeat the headline cells over 3 pair-sample seeds (`--seed 1`, `--seed 2`)
-- [ ] Repeat over PGD random-start seeds too (the pair seed does not change PGD's own randomness)
+- [x] Repeat over PGD random-start seeds too (`--pgd-seed`): at most 6.5 points, no finding changes
 - [x] One defense (JPEG re-encoding at quality 75 / 30 / 10), clean accuracy cost
 - [x] Adaptive attack against that defense (BPDA, Athalye et al. 2018)
 - [x] Adversarial fine-tuning (Madry et al. 2017) on 1,760 fixed pairs: robust or accurate, not both

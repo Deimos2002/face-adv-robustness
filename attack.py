@@ -29,6 +29,7 @@ parser.add_argument("--di", type=float, default=0.0, help="input-diversity proba
 parser.add_argument("--sample", choices=["random", "first"], default="random",
                     help="attack a seeded random sample of the eligible pairs, or the first n in LFW file order (sorted by name)")
 parser.add_argument("--seed", type=int, default=0, help="seed of the random pair sample")
+parser.add_argument("--pgd-seed", type=int, default=0, help="seed of PGD's random start (and DI's draws); pairs unchanged")
 args = parser.parse_args()
 
 surrogate_names = args.surrogates.split(",")
@@ -52,7 +53,7 @@ modes = {
 # all test pairs, filtered per target, keeps the same seed's samples as alike as possible across targets.
 order = torch.randperm(len(a), generator=torch.Generator().manual_seed(args.seed)) if args.sample == "random" else torch.arange(len(a))
 
-torch.manual_seed(0)
+torch.manual_seed(args.pgd_seed)
 noise_gen = torch.Generator().manual_seed(1)  # separate stream, so adding the control leaves the PGD random starts unchanged
 rows, pair_rows = [], []
 for mode, (mask, sign) in modes.items():
@@ -81,7 +82,8 @@ for mode, (mask, sign) in modes.items():
 
 Path("results/pairs").mkdir(parents=True, exist_ok=True)
 suffix = ("" if args.steps == 20 else f"_pgd{args.steps}") + (f"_mi{args.momentum:g}" if args.momentum else "") + (
-    f"_di{args.di:g}" if args.di else "") + ("_first" if args.sample == "first" else f"_seed{args.seed}" if args.seed else "")
+    f"_di{args.di:g}" if args.di else "") + ("_first" if args.sample == "first" else f"_seed{args.seed}" if args.seed else "") + (
+    f"_pgdseed{args.pgd_seed}" if args.pgd_seed else "")
 name = f"attack_{'+'.join(surrogate_names)}_to_{args.target}{suffix}.csv"
 for path, table in ((f"results/{name}", rows), (f"results/pairs/{name}", pair_rows)):
     with open(path, "w", newline="") as f:
