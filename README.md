@@ -74,7 +74,8 @@ python attack.py --surrogates facenet-vggface2,facenet-casia --target arcface-r5
 python scores.py --surrogates facenet-vggface2 --target facenet-vggface2 --n 200
 python scores.py --surrogates facenet-vggface2-at --target facenet-vggface2-at --n 200
 python scores.py --surrogates facenet-vggface2 --target facenet-vggface2
-python operating_points.py results/scores_facenet-vggface2_to_facenet-vggface2_n200.csv results/scores_facenet-vggface2-at_to_facenet-vggface2-at_n200.csv results/scores_facenet-vggface2_to_facenet-vggface2.csv --tar 0.99,0.95,0.9,0.75
+python scores.py --surrogates facenet-vggface2-at --target facenet-vggface2-at
+python operating_points.py results/scores_facenet-vggface2_to_facenet-vggface2_n200.csv results/scores_facenet-vggface2-at_to_facenet-vggface2-at_n200.csv results/scores_facenet-vggface2_to_facenet-vggface2.csv results/scores_facenet-vggface2-at_to_facenet-vggface2-at.csv --tar 0.99,0.95,0.9,0.75
 
 # 8. uncertainty: 95 % Wilson intervals for every attack CSV, exact paired tests between two attacks
 python report.py
@@ -265,7 +266,7 @@ The attempt-3 threshold is fit on only 220 impostor pairs (see *Threats to valid
 - **Attempt 3** trains on identity-labelled photos instead of a fixed pair list: every LFW person with >= 2 photos except anyone in the test or calibration pairs (4,912 photos, 937 people), with 4,000 fresh pairs per epoch. It is the first defense that survives the adaptive attack: impersonation at 8/255 falls from 100 % to 27 % (28.5 % with PGD-100), against 88.5 % for JPEG 10 under BPDA, with no sign of gradient masking (PGD-100 within 1.5 points of PGD-20 up to 8/255, transfer at most 5 %, noise at most 0.5 %).
 - **The price is clean accuracy, and it is larger than the calibrated threshold shows:** TAR drops from 99.2 % to 82.6 % at the model's own threshold (2 % test FAR), so about 1 genuine user in 6 is rejected. At the same 1 % FAR as the undefended model it is 77.0 %, nearly 1 in 4. And the 220-impostor calibration leaves the operating point loose: its bootstrap range is TAR 78-90 % at FAR 1.4-6 %. Report the AT model by its AUC (0.982 against 0.9985) or at an equal FAR, not by one calibrated TAR. The defense is also lopsided: impersonation (the access-control threat) is well defended, dodging much less (89.0 % at 8/255), partly because the stricter threshold (0.56 vs 0.41) leaves genuine pairs closer to the boundary.
 - **The trade-off is the finding:** robustness bought by adversarial training is real but costs clean accuracy, and the price falls with more data. Excluding every evaluation identity left only 937 people; published adversarial training for faces uses hundreds of thousands of identity-labelled images (e.g. CASIA-WebFace in RobFR).
-- **Control for the stricter threshold:** see *Robustness at matched clean TAR* below. At 2/255 most of the gain is the threshold. From 4/255 up the gain is real (impersonation at 8/255: 25 % against 100 % for the undefended model at the same clean TAR).
+- **Control for the stricter threshold:** see *Robustness at matched clean TAR* below. At 2/255 most of the gain is the threshold, but a real part remains (on all pairs: 3.8 against 18.4 % at the same clean TAR, p = 1e-18). From 4/255 up the gain is large (impersonation at 8/255: 21.0 % against 100 %).
 
 ### Robustness at matched clean TAR: how much of adversarial training is just a stricter threshold?
 
@@ -281,10 +282,20 @@ Adversarial FAR = share of the 100 impostor pairs accepted after impersonation; 
 | vggface2-at, threshold lowered to 95 % TAR (0.34) | 95 % / 12 % | 19 % [13, 28] | 32 % [24, 42] | 63 % [53, 72] | 38 % [29, 48] |
 | vggface2-at, threshold lowered to 99 % TAR (0.24) | 99 % / 19 % | 32 % [24, 42] | 49 % [39, 59] | 74 % [65, 82] | 59 % [49, 68] |
 
-Cross-check on all 1,000 test pairs for the undefended model (`results/scores_facenet-vggface2_to_facenet-vggface2.csv`): calibrated, clean TAR / FAR 99.2 / 1.8 % (identical to `baseline_facenet-vggface2.json`), adversarial FAR at 2/255 83.4 %; raised to 75 % TAR, 18.4 % at 2/255, 83.8 % at 4/255, 100 % at 8/255.
+**On all 1,000 test pairs** (500 genuine, 500 impostor; `scores.py` without `--n`; same pairs for both models, so the comparison is paired):
+
+| Model, threshold | clean TAR / FAR | adv. FAR, eps 2/255 | 4/255 | 8/255 | adv. TAR, eps 8/255 |
+|---|---|---|---|---|---|
+| vggface2, calibrated (0.41) | 99.2 % / 1.8 % | 83.4 % [79.9, 86.4] | 100 % | 100 % | 0 % |
+| vggface2, raised to 75 % TAR (0.72) | 75 % / 0 % | 18.4 % [15.2, 22.0] | 83.8 % [80.3, 86.8] | 100 % [99.2, 100] | 0 % |
+| vggface2-at, threshold at 75 % TAR (0.61) | 75 % / 1.0 % | **3.8 %** [2.4, 5.9] | **8.8 %** [6.6, 11.6] | **21.0 %** [17.7, 24.8] | 6.4 % |
+| vggface2-at, calibrated (0.56) | 82.6 % / 2.0 % | 6.4 % | 10.8 % | 27.8 % | 10.8 % |
+| vggface2-at, lowered to 95 % TAR (0.39) | 95 % / 9.2 % | 16.8 % | 25.4 % | 54.8 % | 37.0 % |
+
+At 75 % clean TAR, impostor pairs broken by the undefended model only / by the fine-tuned model only: 77 / 4 at 2/255 (McNemar p = 1e-18), 376 / 1 at 4/255, 395 / 0 at 8/255. The calibrated undefended row matches `baseline_facenet-vggface2.json` (99.2 / 1.8 %). Files: `results/scores_*_to_*.csv` (no `_n200` suffix).
 
 **Reading:**
-- **At 2/255 the threshold explains most of the gain.** Raising the undefended model's threshold to the fine-tuned model's clean TAR cuts impersonation from 80 % to 23 % with no training at all. The fine-tuned model reaches 9 %. The intervals overlap ([16, 32] against [5, 16]), so on 100 impostor pairs the remaining gap is suggestive, not established.
+- **At 2/255 the threshold explains most of the gain, but not all.** Raising the undefended model's threshold to the fine-tuned model's clean TAR cuts impersonation from 80 % to 23 % (all pairs: 83.4 to 18.4 %) with no training at all. The fine-tuned model reaches 9 % on the 100-pair sample, where the intervals overlap; on all 500 impostor pairs it reaches 3.8 % against 18.4 %, and the paired test is decisive (77 pairs against 4, p = 1e-18). So the stricter threshold accounts for about 65 of the 80 points, and the training for the rest.
 - **From 4/255 up, the robustness is real.** At the same 75 % clean TAR, impersonation at 8/255 is 100 % for the undefended model and 25 % for the fine-tuned one; at 4/255, 90 % against 10 %. The intervals are far apart. The headline claim of attempt 3 survives the operating-point control.
 - **The clean cost is larger than the 1 %-FAR table shows.** The fine-tuned model's ROC is worse everywhere it was measured: to accept 95 % of genuine pairs it must accept 12 % of impostors (undefended: 0 %), and its robustness falls as the threshold is lowered (adversarial FAR at 8/255: 25 % → 63 % → 74 %). There is no threshold at which it is both accurate and robust. That is the trade-off to report, not a single TAR at one FAR.
 - **Dodging stays broken at every operating point:** at 8/255 at most 4 % of genuine pairs survive at the calibrated threshold. Adversarial training here protects the access-control direction (impersonation), not the evasion one.

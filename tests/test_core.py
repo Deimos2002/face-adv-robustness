@@ -1,3 +1,4 @@
+import numpy as np
 import pytest
 import torch
 import torch.nn.functional as F
@@ -59,6 +60,7 @@ def test_mcnemar_exact_p_value():
     assert mcnemar_p(0, 10) == pytest.approx(2 * 0.5 ** 10)  # all 10 discordant pairs go one way
     assert mcnemar_p(5, 5) == 1.0 and mcnemar_p(0, 0) == 1.0
     assert mcnemar_p(3, 9) == pytest.approx(mcnemar_p(9, 3))
+    assert mcnemar_p(np.int64(0), np.int64(100)) == pytest.approx(2 * 0.5 ** 100)  # no int64 overflow
 
 
 def test_diverse_keeps_shape_and_is_identity_when_off():

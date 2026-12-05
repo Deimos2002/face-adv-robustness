@@ -141,15 +141,16 @@ The bootstrap resamples the calibration pairs 1,000 times and refits the thresho
 
 ### 4.4 Robustness at matched clean TAR
 
-A stricter threshold makes impersonation harder by itself, and the fine-tuned model's threshold is stricter (0.56 against 0.41). `scores.py` saves the clean and attacked similarity of 100 genuine and 100 impostor pairs for both models; `operating_points.py` then applies any threshold to the same attacked scores.
+A stricter threshold makes impersonation harder by itself, and the fine-tuned model's threshold is stricter (0.56 against 0.41). `scores.py` saves the clean and attacked similarity of every pair for both models (all 500 genuine and 500 impostor test pairs below); `operating_points.py` then applies any threshold to the same attacked scores.
 
 | Model, threshold | Clean TAR / FAR | Adv. FAR 2/255 | 4/255 | 8/255 |
 |---|---|---|---|---|
-| vggface2, raised to 75 % TAR | 75 % / 0 % | 23 % [16, 32] | 90 % [83, 95] | 100 % [96, 100] |
-| fine-tuned, calibrated (75 % TAR on this sample) | 75 % / 3 % | 9 % [5, 16] | 10 % [6, 17] | 25 % [18, 34] |
-| fine-tuned, lowered to 95 % TAR | 95 % / 12 % | 19 % [13, 28] | 32 % [24, 42] | 63 % [53, 72] |
+| vggface2, calibrated | 99.2 % / 1.8 % | 83.4 % [79.9, 86.4] | 100 % | 100 % |
+| vggface2, raised to 75 % TAR | 75 % / 0 % | 18.4 % [15.2, 22.0] | 83.8 % [80.3, 86.8] | 100 % [99.2, 100] |
+| fine-tuned, at 75 % TAR | 75 % / 1.0 % | 3.8 % [2.4, 5.9] | 8.8 % [6.6, 11.6] | 21.0 % [17.7, 24.8] |
+| fine-tuned, lowered to 95 % TAR | 95 % / 9.2 % | 16.8 % | 25.4 % | 54.8 % |
 
-At 2/255 the stricter threshold explains most of the gain: raising the undefended model's threshold alone cuts impersonation from 80 % to 23 %, and the intervals of the two models overlap. From 4/255 up the robustness is real (8/255: 100 % against 25 % at the same clean TAR). There is no threshold at which the fine-tuned model is both accurate and robust: to accept 95 % of genuine pairs it must accept 12 % of impostors, and its adversarial FAR at 8/255 rises to 63 %.
+At 2/255 the stricter threshold explains most of the gain: raising the undefended model's threshold alone cuts impersonation from 83.4 % to 18.4 %. The rest is real: at the same clean TAR the fine-tuned model reaches 3.8 %, and on the shared impostor pairs 77 break only the undefended model against 4 only the fine-tuned one (p = 1e-18). An earlier 100-pair sample could not separate the two (intervals overlapped). From 4/255 up the gap is large (8/255: 100 % against 21.0 %). There is no threshold at which the fine-tuned model is both accurate and robust: to accept 95 % of genuine pairs it must accept 9.2 % of impostors, and its adversarial FAR at 8/255 rises to 54.8 %.
 
 ### 4.5 A robustness dial without retraining
 
