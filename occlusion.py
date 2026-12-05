@@ -14,7 +14,7 @@ from metrics import wilson
 from pgd import glasses_mask
 
 MODELS = ["facenet-vggface2", "facenet-vggface2-at50", "facenet-vggface2-at75", "facenet-vggface2-at", "facenet-casia", "arcface-r50",
-          *(["facenet-vggface2-atocc"] if Path("models/facenet-vggface2-atocc.pt").exists() else [])]
+          *sorted(f.stem for f in Path("models").glob("facenet-vggface2-at?*.pt"))]  # variants from train_at.py --tag
 a, b, same = load_pairs("test")
 mask = glasses_mask()
 gen = torch.Generator().manual_seed(0)

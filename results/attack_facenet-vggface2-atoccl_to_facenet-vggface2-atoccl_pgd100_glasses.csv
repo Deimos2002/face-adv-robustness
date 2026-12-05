@@ -1,0 +1,7 @@
+surrogates,target,mode,eps_255,success_rate,random_noise_rate,n
+facenet-vggface2-atoccl,facenet-vggface2-atoccl,dodging,0.0,0.0,0.0,200
+facenet-vggface2-atoccl,facenet-vggface2-atoccl,dodging,64.0,0.89,0.045,200
+facenet-vggface2-atoccl,facenet-vggface2-atoccl,dodging,255.0,0.99,0.425,200
+facenet-vggface2-atoccl,facenet-vggface2-atoccl,impersonation,0.0,0.0,0.0,200
+facenet-vggface2-atoccl,facenet-vggface2-atoccl,impersonation,64.0,0.2,0.015,200
+facenet-vggface2-atoccl,facenet-vggface2-atoccl,impersonation,255.0,0.375,0.03,200

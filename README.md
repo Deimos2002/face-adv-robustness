@@ -234,7 +234,8 @@ The patch results above showed that random frames alone reject many of the AT mo
 | 50 % dial point | 96.2 % | **37.4 %** [33.3, 41.7] | 76.8 % | 62.6 % | 74.2 % | 57.6 % | 0.2 % |
 | 75 % dial point | 92.6 % | **18.0 %** [14.9, 21.6] | 69.4 % | 57.0 % | 62.2 % | 38.6 % | 1.0 % |
 | vggface2-at (100 %) | 82.6 % | **8.0 %** [5.9, 10.7] | 54.6 % | 43.4 % | 45.4 % | 13.4 % | 1.4 % |
-| vggface2-atocc (AT + frame augmentation, below) | 86.0 % | 37.2 % [33.1, 41.5] | 58.6 % | 43.0 % | 53.8 % | 35.6 % | 1.2 % |
+| vggface2-atocc (AT + frames on 50 % of probes, below) | 86.0 % | 37.2 % [33.1, 41.5] | 58.6 % | 43.0 % | 53.8 % | 35.6 % | 1.2 % |
+| vggface2-atoccl (AT + frames on 20 % of probes) | 81.4 % | 30.4 % [26.5, 34.6] | 62.6 % | 45.2 % | 58.2 % | 32.2 % | 2.4 % |
 | casia | 94.8 % | 65.0 % | 80.4 % | 72.8 % | 80.0 % | 69.0 % | 0.4 % |
 | arcface-r50 | 97.8 % | 97.0 % | 97.6 % | 97.2 % | 97.6 % | 97.4 % | 1.4 % |
 
@@ -248,16 +249,17 @@ The patch results above showed that random frames alone reject many of the AT mo
 
 `train_at.py --occlude 0.5 --tag occ` repeats attempt 3 (same data, epochs, PGD-5 at 8/255, anchor) but draws, on half of the training probes, the eyeglass frame in a random solid colour, shifted by up to +-6 pixels. The model is `facenet-vggface2-atocc`, calibrated and attacked exactly like `-at`.
 
-| | AT (attempt 3) | AT + frame occlusion |
-|---|---|---|
-| TAR at equal 1 % test FAR / AUC | 77.0 % / 0.982 | **88.2 % / 0.990** |
-| TAR with a plain black frame / sunglasses | 8.0 % / 13.4 % | **37.2 % / 35.6 %** |
-| White-box impersonation, 4 / 8 / 16 /255 | **9.5 / 27.0 / 71.5 %** | 22.5 / 49.0 / 78.0 % |
-| Adversarial glasses, impersonation at 255 | 49.5 % | **29.5 %** |
-| Random +-8/255 noise alone, genuine pairs rejected | **0.5 %** | 32.5 % |
+| | AT (attempt 3) | AT + frames on 50 % (`-atocc`) | AT + frames on 20 % (`-atoccl`) |
+|---|---|---|---|
+| TAR at equal 1 % test FAR / AUC | 77.0 % / 0.982 | **88.2 % / 0.990** | 73.0 % / 0.982 |
+| TAR with a plain black frame / sunglasses | 8.0 % / 13.4 % | **37.2 % / 35.6 %** | 30.4 % / 32.2 % |
+| White-box impersonation, 4 / 8 / 16 /255 | **9.5 / 27.0 / 71.5 %** | 22.5 / 49.0 / 78.0 % | 10.0 / 30.0 / 74.5 % |
+| Adversarial glasses, impersonation at 255 | 49.5 % | **29.5 %** | 37.5 % |
+| Random +-8/255 noise alone, genuine pairs rejected | **0.5 %** | 32.5 % | 1.0 % |
 
 - **Partial fix, new trade-off.** Occlusion training raises clean accuracy (88.2 % TAR at equal FAR, close to the 75 % dial point's 90.0 %) and resists the adversarial frame better, but plain dark frames still reject 63 % of genuine users, and L-inf robustness drops (49.0 % impersonation at 8/255, between the 75 % dial point's 61.5 % and the AT model's 27.0 %).
 - **A new fragility.** Random +-eps noise alone rejects 32.5 % of its genuine pairs at 8/255 and 54.0 % at 16/255, where every other model stays under 4 %. The augmentation seems to have taught the model to treat any high-frequency change around the eyes as a different person.
+- **A lighter dose keeps the L-inf robustness.** With frames on 20 % of the probes (`--occlude 0.2 --tag occl`), white-box impersonation stays at the AT model's level (30.0 % at 8/255) with no noise sensitivity, and a black frame keeps 30.4 % TAR instead of 8.0 %. The price is clean accuracy: 73.0 % TAR at equal FAR, 4 points below the AT model, and one training run per setting, so a 4-point gap may be noise between runs.
 - No paired tests here: the two models are attacked on different pair samples (each on the pairs it decides correctly, with different thresholds); the gaps are many times the Wilson intervals. One training run, one seed.
 
 ### Defense: JPEG re-encoding, and an adaptive attack against it
