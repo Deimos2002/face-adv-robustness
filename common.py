@@ -76,6 +76,7 @@ def mix_weights(a, b, t):
 def load_model(name):
     """'facenet-vggface2', 'facenet-casia', 'facenet-vggface2-at' (adversarially fine-tuned, see train_at.py),
     'facenet-vggface2-at<pct>' (weights pct % of the way from facenet-vggface2 to facenet-vggface2-at),
+    'facenet-vggface2-at<tag>[<pct>]' (a variant written by train_at.py --tag <tag>, e.g. -atocc, -atocc75),
     all differentiable, or 'arcface-r50' (black-box target only).
     Suffix '-jpeg<q>' puts the model behind a JPEG defense of quality q, e.g. 'facenet-vggface2-jpeg75'."""
     name, _, quality = name.partition("-jpeg")
@@ -83,15 +84,18 @@ def load_model(name):
         model = ArcFaceONNX()
     else:
         weights = {"facenet-vggface2": "vggface2", "facenet-casia": "casia-webface", "facenet-vggface2-at": "vggface2"}
-        base, at, pct = name.partition("-at")
-        if base + at not in weights or not (pct == "" or pct.isdigit() and 0 <= int(pct) <= 100):
+        base, at, rest = name.partition("-at")
+        tag = rest.rstrip("0123456789")
+        pct = rest[len(tag):]
+        if base + at not in weights or not tag.isalpha() and tag or not (pct == "" or 0 <= int(pct) <= 100):
             raise ValueError(f"unknown model {name!r}; choose from {[*weights, 'arcface-r50']}, '-at' optionally + "
                              "'<pct>' (0-100), optionally + '-jpeg<q>'")
         model = FaceModel(weights[base + at])
         if at:
-            if not AT_PATH.exists():
-                raise FileNotFoundError(f"{AT_PATH} missing: run python train_at.py")
-            at_weights = torch.load(AT_PATH, map_location="cpu")
+            path = AT_PATH.with_stem(AT_PATH.stem + tag)
+            if not path.exists():
+                raise FileNotFoundError(f"{path} missing: run python train_at.py" + (f" --tag {tag}" if tag else ""))
+            at_weights = torch.load(path, map_location="cpu")
             model.net.load_state_dict(mix_weights(model.net.state_dict(), at_weights, int(pct) / 100) if pct else at_weights)
         model = model.to(DEVICE)
     return JpegDefense(model, int(quality)) if quality else model

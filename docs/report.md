@@ -195,16 +195,20 @@ The dial is strongly non-linear. Halfway costs 4 TAR points and removes most sma
 
 The patch experiment (section 3.4) hinted that the fine-tuned model is fragile to occlusion. With no attack at all, a plain eyeglass frame drawn on every test probe (the reference stays clean) gives:
 
-| Model (own threshold) | no frame | black frame | grey | white | random colours | FAR, black frame |
-|---|---|---|---|---|---|---|
-| vggface2 | 99.2 % | 83.4 % [79.9, 86.4] | 95.2 % | 91.2 % | 95.6 % | 1.2 % |
-| 50 % dial point | 96.2 % | **37.4 %** [33.3, 41.7] | 76.8 % | 62.6 % | 74.2 % | 0.2 % |
-| 75 % dial point | 92.6 % | **18.0 %** [14.9, 21.6] | 69.4 % | 57.0 % | 62.2 % | 1.0 % |
-| vggface2-at (100 %) | 82.6 % | **8.0 %** [5.9, 10.7] | 54.6 % | 43.4 % | 45.4 % | 1.4 % |
-| casia | 94.8 % | 65.0 % | 80.4 % | 72.8 % | 80.0 % | 0.4 % |
-| arcface-r50 | 97.8 % | 97.0 % | 97.6 % | 97.2 % | 97.6 % | 1.4 % |
+| Model (own threshold) | no frame | black frame | grey | white | random colours | sunglasses | FAR, black frame |
+|---|---|---|---|---|---|---|---|
+| vggface2 | 99.2 % | 83.4 % [79.9, 86.4] | 95.2 % | 91.2 % | 95.6 % | 89.0 % | 1.2 % |
+| 50 % dial point | 96.2 % | **37.4 %** [33.3, 41.7] | 76.8 % | 62.6 % | 74.2 % | 57.6 % | 0.2 % |
+| 75 % dial point | 92.6 % | **18.0 %** [14.9, 21.6] | 69.4 % | 57.0 % | 62.2 % | 38.6 % | 1.0 % |
+| vggface2-at (100 %) | 82.6 % | **8.0 %** [5.9, 10.7] | 54.6 % | 43.4 % | 45.4 % | 13.4 % | 1.4 % |
+| vggface2-atocc (AT + frame augmentation, below) | 86.0 % | 37.2 % [33.1, 41.5] | 58.6 % | 43.0 % | 53.8 % | 35.6 % | 1.2 % |
+| casia | 94.8 % | 65.0 % | 80.4 % | 72.8 % | 80.0 % | 69.0 % | 0.4 % |
+| arcface-r50 | 97.8 % | 97.0 % | 97.6 % | 97.2 % | 97.6 % | 97.4 % | 1.4 % |
 
+*Sunglasses* = the black frame plus dark lenses filling the rims (a shape no model saw in training).
 A black frame makes the fine-tuned model reject 92 % of genuine users, and the 75 % dial point, which beat JPEG at equal clean TAR, rejects 82 %. ArcFace is unaffected. Impostor acceptance does not rise, so this is a usability and fairness cost rather than a security hole, but it is large, and the usual clean-accuracy-plus-robustness evaluation does not see it. The frame is digital and at one fixed position, so the exact numbers are rough; the size of the effect makes its direction clear.
+
+Repeating the fine-tuning with a random-colour frame on half of the training probes (`train_at.py --occlude 0.5`) is only a partial fix. It raises clean TAR at equal FAR from 77.0 to 88.2 % and lowers the adversarial-frame impersonation from 49.5 to 29.5 %, but a black frame still rejects 63 % of genuine users, white-box impersonation at 8/255 rises from 27.0 to 49.0 %, and random +-8/255 noise alone now rejects 32.5 % of genuine pairs. Occlusion robustness and L-inf robustness pull against each other here; making a fine-tuned verifier robust to both is open.
 
 ### 4.7 The dial points as transfer surrogates
 

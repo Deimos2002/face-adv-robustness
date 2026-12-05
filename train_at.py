@@ -12,7 +12,7 @@ import torch
 import torch.nn.functional as F
 
 from common import AT_PATH, DEVICE, at_calibration_split, load_model, load_people, pair_names, sample_pairs
-from pgd import pgd
+from pgd import glasses_mask, pgd
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--eps", type=float, default=8, help="training L-inf budget, in 1/255 units")
@@ -22,6 +22,8 @@ parser.add_argument("--lr", type=float, default=2e-5)
 parser.add_argument("--anchor", type=float, default=1, help="weight of the stay-close-to-the-original-model term")
 parser.add_argument("--pairs", type=int, default=4000, help="fresh training pairs per epoch")
 parser.add_argument("--batch", type=int, default=32)
+parser.add_argument("--occlude", type=float, default=0, help="probability of a random-colour eyeglass frame on each probe")
+parser.add_argument("--tag", default="", help="save as models/facenet-vggface2-at<tag>.pt (load as facenet-vggface2-at<tag>)")
 args = parser.parse_args()
 
 model = load_model("facenet-vggface2")
@@ -35,6 +37,7 @@ images, labels = load_people(exclude=excluded)
 print(f"training on {len(images)} photos of {labels.unique().numel()} people ({len(excluded)} test/calibration people excluded)", flush=True)
 torch.manual_seed(0)
 gen = torch.Generator().manual_seed(0)
+frame = glasses_mask().to(DEVICE)
 
 
 def decision_logit(e1, e2):
@@ -49,6 +52,10 @@ for epoch in range(args.epochs):
         x, y, s = images[i1[j]].to(DEVICE), images[i2[j]].to(DEVICE), same[j].float().to(DEVICE)
         flip = torch.rand(len(s), device=DEVICE) < 0.5
         x = torch.where(flip[:, None, None, None], x.flip(3), x)  # horizontal-flip augmentation
+        if args.occlude:  # a solid random-colour frame, shifted up to +-6 px so no single frame position is learned
+            m = torch.roll(frame, tuple(torch.randint(-6, 7, (2,)).tolist()), dims=(2, 3))
+            on = (torch.rand(len(s), 1, 1, 1, device=DEVICE) < args.occlude) * m
+            x = x * (1 - on) + on * torch.rand(len(s), 3, 1, 1, device=DEVICE)
 
         ex, ey = model(x), model(y)
         with torch.no_grad():
@@ -68,6 +75,7 @@ for epoch in range(args.epochs):
         correct_adv += ((adv_logits > 0).float() == s).sum().item()
     print(f"epoch {epoch + 1}/{args.epochs}: loss {total / args.pairs:.3f} | train accuracy under PGD-{args.steps} {correct_adv / args.pairs:.1%}", flush=True)
 
-AT_PATH.parent.mkdir(exist_ok=True)
-torch.save(model.net.state_dict(), AT_PATH)
-print(f"saved {AT_PATH}")
+path = AT_PATH.with_stem(AT_PATH.stem + args.tag)
+path.parent.mkdir(exist_ok=True)
+torch.save(model.net.state_dict(), path)
+print(f"saved {path}")

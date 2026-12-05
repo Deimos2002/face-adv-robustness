@@ -100,6 +100,10 @@ python attack.py --patch glasses --steps 100 --eps 0,16,32,64,255
 python attack.py --patch glasses --steps 100 --eps 0,64,255 --target arcface-r50
 # ... plain (non-adversarial) glasses frames on every test probe, all models -> results/occlusion.csv
 python occlusion.py
+# ... and a fix attempt: AT with random-colour frames on half the probes -> models/facenet-vggface2-atocc.pt
+python train_at.py --occlude 0.5 --tag occ
+python baseline.py --model facenet-vggface2-atocc
+python attack.py --surrogates facenet-vggface2-atocc --target facenet-vggface2-atocc
 # ... masking check without gradients: Square attack, 5,000 queries
 python attack.py --square 5000 --surrogates facenet-vggface2-at --target facenet-vggface2-at --eps 0,4,8
 # ... any attack with --quantize rounds the adversarial images to 8 bits (suffix _q8), e.g.
@@ -224,19 +228,37 @@ Sharif et al. (2016) fooled face recognition with printed eyeglass frames. Here 
 
 The patch results above showed that random frames alone reject many of the AT model's genuine pairs. `occlusion.py` measures this directly with no attack: the probe of every test pair (500 genuine, 500 impostor) gets the same eyeglass frame filled with one plain colour, the reference stays clean, and each model keeps its own threshold. Genuine acceptance (TAR, 95 % Wilson interval for the black frame) and impostor acceptance:
 
-| Model (own threshold) | no frame | black frame | grey | white | random colours | FAR, black frame |
-|---|---|---|---|---|---|---|
-| vggface2 | 99.2 % | 83.4 % [79.9, 86.4] | 95.2 % | 91.2 % | 95.6 % | 1.2 % |
-| 50 % dial point | 96.2 % | **37.4 %** [33.3, 41.7] | 76.8 % | 62.6 % | 74.2 % | 0.2 % |
-| 75 % dial point | 92.6 % | **18.0 %** [14.9, 21.6] | 69.4 % | 57.0 % | 62.2 % | 1.0 % |
-| vggface2-at (100 %) | 82.6 % | **8.0 %** [5.9, 10.7] | 54.6 % | 43.4 % | 45.4 % | 1.4 % |
-| casia | 94.8 % | 65.0 % | 80.4 % | 72.8 % | 80.0 % | 0.4 % |
-| arcface-r50 | 97.8 % | 97.0 % | 97.6 % | 97.2 % | 97.6 % | 1.4 % |
+| Model (own threshold) | no frame | black frame | grey | white | random colours | sunglasses | FAR, black frame |
+|---|---|---|---|---|---|---|---|
+| vggface2 | 99.2 % | 83.4 % [79.9, 86.4] | 95.2 % | 91.2 % | 95.6 % | 89.0 % | 1.2 % |
+| 50 % dial point | 96.2 % | **37.4 %** [33.3, 41.7] | 76.8 % | 62.6 % | 74.2 % | 57.6 % | 0.2 % |
+| 75 % dial point | 92.6 % | **18.0 %** [14.9, 21.6] | 69.4 % | 57.0 % | 62.2 % | 38.6 % | 1.0 % |
+| vggface2-at (100 %) | 82.6 % | **8.0 %** [5.9, 10.7] | 54.6 % | 43.4 % | 45.4 % | 13.4 % | 1.4 % |
+| vggface2-atocc (AT + frame augmentation, below) | 86.0 % | 37.2 % [33.1, 41.5] | 58.6 % | 43.0 % | 53.8 % | 35.6 % | 1.2 % |
+| casia | 94.8 % | 65.0 % | 80.4 % | 72.8 % | 80.0 % | 69.0 % | 0.4 % |
+| arcface-r50 | 97.8 % | 97.0 % | 97.6 % | 97.2 % | 97.6 % | 97.4 % | 1.4 % |
 
+*Sunglasses* = the black frame plus dark lenses filling the rims (a shape no model saw in training).
 - **Adversarial fine-tuning makes the model reject people in dark glasses.** A plain black frame drops the AT model's TAR from 82.6 % to 8.0 %: 92 % of genuine users wearing it are rejected. The dial points sit in between (50 %: 37.4 %; 75 %: 18.0 %), and the undefended model loses 16 points (83.4 %). Impostor acceptance does not rise, so this is a usability and fairness failure, not a security one.
 - **ArcFace does not care** (97.0 % with a black frame against 97.8 % without), so the sensitivity is not inherent to the task. FaceNet trained on casia is also sensitive (65.0 %).
-- **This changes the dial-against-JPEG comparison.** At equal clean TAR the 75 % dial point beats JPEG 10 against an adaptive attacker, but it rejects 82 % of genuine users in dark frames. A defense evaluation that reports only clean accuracy and adversarial robustness misses this. Training on occluded faces, or with patch attacks, is the obvious fix; not tried here.
+- **This changes the dial-against-JPEG comparison.** At equal clean TAR the 75 % dial point beats JPEG 10 against an adaptive attacker, but it rejects 82 % of genuine users in dark frames. A defense evaluation that reports only clean accuracy and adversarial robustness misses this. Training with occluded probes helps only partly (next section).
 - **Limits:** a digital frame drawn at one fixed position (its temples cross hair or background on some crops), on the probe only. Real glasses also change shading and reflections. The direction of the effect, and its size on the fine-tuned models, are large enough that these limits are unlikely to reverse it.
+
+#### Trying a fix: adversarial fine-tuning with frame occlusion
+
+`train_at.py --occlude 0.5 --tag occ` repeats attempt 3 (same data, epochs, PGD-5 at 8/255, anchor) but draws, on half of the training probes, the eyeglass frame in a random solid colour, shifted by up to +-6 pixels. The model is `facenet-vggface2-atocc`, calibrated and attacked exactly like `-at`.
+
+| | AT (attempt 3) | AT + frame occlusion |
+|---|---|---|
+| TAR at equal 1 % test FAR / AUC | 77.0 % / 0.982 | **88.2 % / 0.990** |
+| TAR with a plain black frame / sunglasses | 8.0 % / 13.4 % | **37.2 % / 35.6 %** |
+| White-box impersonation, 4 / 8 / 16 /255 | **9.5 / 27.0 / 71.5 %** | 22.5 / 49.0 / 78.0 % |
+| Adversarial glasses, impersonation at 255 | 49.5 % | **29.5 %** |
+| Random +-8/255 noise alone, genuine pairs rejected | **0.5 %** | 32.5 % |
+
+- **Partial fix, new trade-off.** Occlusion training raises clean accuracy (88.2 % TAR at equal FAR, close to the 75 % dial point's 90.0 %) and resists the adversarial frame better, but plain dark frames still reject 63 % of genuine users, and L-inf robustness drops (49.0 % impersonation at 8/255, between the 75 % dial point's 61.5 % and the AT model's 27.0 %).
+- **A new fragility.** Random +-eps noise alone rejects 32.5 % of its genuine pairs at 8/255 and 54.0 % at 16/255, where every other model stays under 4 %. The augmentation seems to have taught the model to treat any high-frequency change around the eyes as a different person.
+- No paired tests here: the two models are attacked on different pair samples (each on the pairs it decides correctly, with different thresholds); the gaps are many times the Wilson intervals. One training run, one seed.
 
 ### Defense: JPEG re-encoding, and an adaptive attack against it
 
