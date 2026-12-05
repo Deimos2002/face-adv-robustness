@@ -29,8 +29,12 @@ parser.add_argument("--di", type=float, default=0.0, help="input-diversity proba
 parser.add_argument("--sample", choices=["random", "first"], default="random",
                     help="attack a seeded random sample of the eligible pairs, or the first n in LFW file order (sorted by name)")
 parser.add_argument("--seed", type=int, default=0, help="seed of the random pair sample")
+parser.add_argument("--quantize", action="store_true",
+                    help="round adversarial images to the 8-bit grid, as a saved PNG would (needs whole-number eps)")
 parser.add_argument("--pgd-seed", type=int, default=0, help="seed of PGD's random start (and DI's draws); pairs unchanged")
 args = parser.parse_args()
+if args.quantize and any(float(e) != int(float(e)) for e in args.eps.split(",")):
+    parser.error("--quantize needs whole-number eps: LFW pixels are on the 8-bit grid, so rounding then stays inside the eps ball")
 
 surrogate_names = args.surrogates.split(",")
 surrogates = [load_model(s) for s in surrogate_names]
@@ -70,6 +74,9 @@ for mode, (mask, sign) in modes.items():
                 args.momentum, args.di).cpu()
             for i in range(0, len(idx), args.batch)
         ])
+        if args.quantize:
+            x_adv = (x_adv * 255).round() / 255
+            assert ((x_adv - a[idx]).abs() <= eps / 255 + 1e-6).all(), "rounding left the eps ball"
         # Control: random +-eps per pixel, the same L-inf size as a saturated PGD perturbation but with no gradient behind it.
         x_rand = (a[idx] + eps / 255 * (torch.randint(0, 2, a[idx].shape, generator=noise_gen) * 2 - 1)).clamp(0, 1)
         hit, noise_hit = flipped(x_adv), flipped(x_rand)
@@ -83,7 +90,7 @@ for mode, (mask, sign) in modes.items():
 Path("results/pairs").mkdir(parents=True, exist_ok=True)
 suffix = ("" if args.steps == 20 else f"_pgd{args.steps}") + (f"_mi{args.momentum:g}" if args.momentum else "") + (
     f"_di{args.di:g}" if args.di else "") + ("_first" if args.sample == "first" else f"_seed{args.seed}" if args.seed else "") + (
-    f"_pgdseed{args.pgd_seed}" if args.pgd_seed else "")
+    f"_pgdseed{args.pgd_seed}" if args.pgd_seed else "") + ("_q8" if args.quantize else "")
 name = f"attack_{'+'.join(surrogate_names)}_to_{args.target}{suffix}.csv"
 for path, table in ((f"results/{name}", rows), (f"results/pairs/{name}", pair_rows)):
     with open(path, "w", newline="") as f:
