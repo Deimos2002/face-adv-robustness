@@ -98,6 +98,8 @@ python attack.py --surrogates facenet-vggface2-at50,facenet-casia --target arcfa
 # ... eyeglasses patch: perturb only a glasses-frame mask, eps up to 255 inside it
 python attack.py --patch glasses --steps 100 --eps 0,16,32,64,255
 python attack.py --patch glasses --steps 100 --eps 0,64,255 --target arcface-r50
+# ... plain (non-adversarial) glasses frames on every test probe, all models -> results/occlusion.csv
+python occlusion.py
 # ... masking check without gradients: Square attack, 5,000 queries
 python attack.py --square 5000 --surrogates facenet-vggface2-at --target facenet-vggface2-at --eps 0,4,8
 # ... any attack with --quantize rounds the adversarial images to 8 bits (suffix _q8), e.g.
@@ -217,6 +219,24 @@ Sharif et al. (2016) fooled face recognition with printed eyeglass frames. Here 
 - **L-inf adversarial training helps against the patch, partly.** The AT model was never trained on patches, yet the unbounded frame breaks only 49.5 % of its impostor pairs (against 94.5 %). Along the dial, patch robustness grows with the weight on the AT model (impersonation at 255: 94.5, 69.5, 62.5, 49.5 % at 0, 50, 75, 100 %). But robustness to occlusion falls in step: a *random* full-contrast frame alone rejects 3.5, 26.0, 38.0 and 60.5 % of genuine pairs. L-inf fine-tuning trades sensitivity to adversarial frames for sensitivity to any frame.
 - **The patch does not transfer.** From vggface2 it reaches at most 7.5 % impersonation on casia and nothing on ArcFace (at most 0.5 %, the noise level; with MI + DI, at most 1.0 %). Dodging on casia (57.5 % at 255) is partly occlusion: random frames alone reach 20 %. A patch attacker needs the target model, or a transfer method this study did not try.
 - **Limits:** one fixed frame position for unaligned crops (so the frame is sometimes off the eyes), digital only, one seed.
+
+### Plain glasses: a side effect of adversarial fine-tuning
+
+The patch results above showed that random frames alone reject many of the AT model's genuine pairs. `occlusion.py` measures this directly with no attack: the probe of every test pair (500 genuine, 500 impostor) gets the same eyeglass frame filled with one plain colour, the reference stays clean, and each model keeps its own threshold. Genuine acceptance (TAR, 95 % Wilson interval for the black frame) and impostor acceptance:
+
+| Model (own threshold) | no frame | black frame | grey | white | random colours | FAR, black frame |
+|---|---|---|---|---|---|---|
+| vggface2 | 99.2 % | 83.4 % [79.9, 86.4] | 95.2 % | 91.2 % | 95.6 % | 1.2 % |
+| 50 % dial point | 96.2 % | **37.4 %** [33.3, 41.7] | 76.8 % | 62.6 % | 74.2 % | 0.2 % |
+| 75 % dial point | 92.6 % | **18.0 %** [14.9, 21.6] | 69.4 % | 57.0 % | 62.2 % | 1.0 % |
+| vggface2-at (100 %) | 82.6 % | **8.0 %** [5.9, 10.7] | 54.6 % | 43.4 % | 45.4 % | 1.4 % |
+| casia | 94.8 % | 65.0 % | 80.4 % | 72.8 % | 80.0 % | 0.4 % |
+| arcface-r50 | 97.8 % | 97.0 % | 97.6 % | 97.2 % | 97.6 % | 1.4 % |
+
+- **Adversarial fine-tuning makes the model reject people in dark glasses.** A plain black frame drops the AT model's TAR from 82.6 % to 8.0 %: 92 % of genuine users wearing it are rejected. The dial points sit in between (50 %: 37.4 %; 75 %: 18.0 %), and the undefended model loses 16 points (83.4 %). Impostor acceptance does not rise, so this is a usability and fairness failure, not a security one.
+- **ArcFace does not care** (97.0 % with a black frame against 97.8 % without), so the sensitivity is not inherent to the task. FaceNet trained on casia is also sensitive (65.0 %).
+- **This changes the dial-against-JPEG comparison.** At equal clean TAR the 75 % dial point beats JPEG 10 against an adaptive attacker, but it rejects 82 % of genuine users in dark frames. A defense evaluation that reports only clean accuracy and adversarial robustness misses this. Training on occluded faces, or with patch attacks, is the obvious fix; not tried here.
+- **Limits:** a digital frame drawn at one fixed position (its temples cross hair or background on some crops), on the probe only. Real glasses also change shading and reflections. The direction of the effect, and its size on the fine-tuned models, are large enough that these limits are unlikely to reverse it.
 
 ### Defense: JPEG re-encoding, and an adaptive attack against it
 

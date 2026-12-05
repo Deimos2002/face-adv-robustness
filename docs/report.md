@@ -4,7 +4,7 @@ Technical report, December 2026. Code, data pointers and every result file: this
 
 ## Abstract
 
-We measure how small L-inf pixel perturbations affect three open-source face verifiers (two FaceNet models trained on different data, and an ArcFace ResNet-50) on LFW pairs at a 1 % false accept rate. White-box PGD flips every correctly decided pair at 4/255 for both goals, impersonation and dodging. Transfer to a model the attacker never queries depends on the attacker more than on the target. Plain PGD from one FaceNet reaches 23.0 % impersonation on ArcFace at 16/255. Adding momentum and input diversity raises that to 36.0 % (paired McNemar p = 6e-6), and dodging to 62 %; on a two-model ensemble they reach 50.0 % and 76.5 %, and 62.0 % and 85.0 % when one ensemble member is a half-robust weight average of the surrogate and its adversarially fine-tuned version. We then evaluate defenses against attackers who know them. JPEG re-encoding at quality 10 looks strong against a naive attacker (26 % impersonation at 8/255) and falls to 88.5 % under BPDA. Adversarial fine-tuning on 937 identities is the only defense that holds (27 % at 8/255), at a clean cost larger than its calibrated threshold suggests: 77.0 % TAR at an equal 1 % FAR against 99.2 % undefended. Interpolating the weights of the original and fine-tuned models (WiSE-FT) gives a dial with no retraining. At the same clean cost as JPEG 10 (90 % TAR at 1 % FAR), the 75 % point lets through 61 % of impersonations at 8/255 against 88 % for JPEG 10 under BPDA (p = 5e-13). Every rate comes with a Wilson interval, every comparison with an exact paired test, and the headline cells are repeated over three pair samples and three PGD seeds.
+We measure how small L-inf pixel perturbations affect three open-source face verifiers (two FaceNet models trained on different data, and an ArcFace ResNet-50) on LFW pairs at a 1 % false accept rate. White-box PGD flips every correctly decided pair at 4/255 for both goals, impersonation and dodging. Transfer to a model the attacker never queries depends on the attacker more than on the target. Plain PGD from one FaceNet reaches 23.0 % impersonation on ArcFace at 16/255. Adding momentum and input diversity raises that to 36.0 % (paired McNemar p = 6e-6), and dodging to 62 %; on a two-model ensemble they reach 50.0 % and 76.5 %, and 62.0 % and 85.0 % when one ensemble member is a half-robust weight average of the surrogate and its adversarially fine-tuned version. We then evaluate defenses against attackers who know them. JPEG re-encoding at quality 10 looks strong against a naive attacker (26 % impersonation at 8/255) and falls to 88.5 % under BPDA. Adversarial fine-tuning on 937 identities is the only defense that holds (27 % at 8/255), at a clean cost larger than its calibrated threshold suggests: 77.0 % TAR at an equal 1 % FAR against 99.2 % undefended. Interpolating the weights of the original and fine-tuned models (WiSE-FT) gives a dial with no retraining. At the same clean cost as JPEG 10 (90 % TAR at 1 % FAR), the 75 % point lets through 61 % of impersonations at 8/255 against 88 % for JPEG 10 under BPDA (p = 5e-13). Both fine-tuned models, however, reject most genuine users wearing a plain dark eyeglass frame (75 % point: 18 % TAR; fully fine-tuned: 8 %), which ArcFace ignores. Every rate comes with a Wilson interval, every comparison with an exact paired test, and the headline cells are repeated over three pair samples and three PGD seeds.
 
 ## 1. Introduction
 
@@ -23,6 +23,7 @@ The answers in the literature are mostly known for image classifiers (Madry et a
 - An ablation of two transfer boosters (MI, DI) on the same pairs, showing that input diversity carries most of the gain, that boosters beat a second surrogate model, and that the two add up (50 % impersonation transfer to ArcFace at 16/255).
 - A demonstration of the obfuscated-gradient failure of JPEG re-encoding on face verification, and a defense (adversarial fine-tuning) that survives the adaptive attack, with its clean cost measured at equal FAR and with calibration uncertainty.
 - A matched-operating-point analysis that separates real robustness from a stricter threshold.
+- A digital eyeglasses-patch attack, and the finding that L-inf adversarial fine-tuning makes the model reject most genuine users wearing plain dark glasses.
 - A weight-interpolation robustness dial that dominates JPEG at equal clean cost, and whose middle point is the best plain-PGD transfer surrogate.
 - An evaluation protocol whose own robustness is checked: random pair samples, three pair seeds, three PGD seeds, PGD-100/200, Square-attack and transfer masking checks, and a calibration bootstrap.
 
@@ -102,7 +103,7 @@ One surrogate with boosters beats two surrogates without them: clearly for dodgi
 
 ![Impersonation transfer to ArcFace by budget](figures/transfer_arcface.svg)
 
-*Figure 1. Impersonation success on ArcFace (black box) against the L-inf budget, same 200 pairs per point. Boosted and dial-surrogate runs were made at 8 and 16/255 only (CPU-bound target); the dial surrogates are in section 4.6.*
+*Figure 1. Impersonation success on ArcFace (black box) against the L-inf budget, same 200 pairs per point. Boosted and dial-surrogate runs were made at 8 and 16/255 only (CPU-bound target); the dial surrogates are in section 4.7.*
 
 ### 3.4 An eyeglasses patch
 
@@ -190,7 +191,22 @@ At the same clean cost, the 75 % point beats JPEG 10 against an attacker who kno
 
 The dial is strongly non-linear. Halfway costs 4 TAR points and removes most small-budget attacks (2/255: 84.5 -> 12.5 %) but almost none at 8/255 (94.5 %). The last quarter costs 13 TAR points and halves impersonation at 8/255. Dodging robustness stops improving from 75 % on, while impersonation keeps falling: at every point the fine-tuning protects the access-control direction far more than the evasion one.
 
-### 4.6 The dial points as transfer surrogates
+### 4.6 A hidden cost: plain glasses
+
+The patch experiment (section 3.4) hinted that the fine-tuned model is fragile to occlusion. With no attack at all, a plain eyeglass frame drawn on every test probe (the reference stays clean) gives:
+
+| Model (own threshold) | no frame | black frame | grey | white | random colours | FAR, black frame |
+|---|---|---|---|---|---|---|
+| vggface2 | 99.2 % | 83.4 % [79.9, 86.4] | 95.2 % | 91.2 % | 95.6 % | 1.2 % |
+| 50 % dial point | 96.2 % | **37.4 %** [33.3, 41.7] | 76.8 % | 62.6 % | 74.2 % | 0.2 % |
+| 75 % dial point | 92.6 % | **18.0 %** [14.9, 21.6] | 69.4 % | 57.0 % | 62.2 % | 1.0 % |
+| vggface2-at (100 %) | 82.6 % | **8.0 %** [5.9, 10.7] | 54.6 % | 43.4 % | 45.4 % | 1.4 % |
+| casia | 94.8 % | 65.0 % | 80.4 % | 72.8 % | 80.0 % | 0.4 % |
+| arcface-r50 | 97.8 % | 97.0 % | 97.6 % | 97.2 % | 97.6 % | 1.4 % |
+
+A black frame makes the fine-tuned model reject 92 % of genuine users, and the 75 % dial point, which beat JPEG at equal clean TAR, rejects 82 %. ArcFace is unaffected. Impostor acceptance does not rise, so this is a usability and fairness cost rather than a security hole, but it is large, and the usual clean-accuracy-plus-robustness evaluation does not see it. The frame is digital and at one fixed position, so the exact numbers are rough; the size of the effect makes its direction clear.
+
+### 4.7 The dial points as transfer surrogates
 
 A slightly robust model can be a better transfer surrogate than a standard one (Springer et al. 2021, for classifiers). Using each dial point as the plain-PGD surrogate against ArcFace, on the same pairs:
 
@@ -235,7 +251,7 @@ Transfer attacks on face recognition beyond MI and DI include Sibling-Attack (Li
 
 ## 8. Conclusion
 
-A crafted change of 4/255 per pixel controls an undefended FaceNet completely. Against an unseen architecture, plain PGD transfers weakly, but standard boosters raise impersonation transfer to ArcFace to over a third of pairs and dodging to nearly two thirds; with a second surrogate, half of all impostor pairs get through at 16/255, so architecture diversity is not a defense against a competent attacker. A half-robust surrogate, made by the same weight averaging, transfers better than either end of the dial. JPEG re-encoding protects only against attackers who ignore it. Adversarial fine-tuning gives real robustness against impersonation from 4/255, at a clean cost of 22 TAR points at equal FAR with this little training data, and a weight-interpolation dial lets a deployment buy part of that robustness for a fraction of the cost, more cheaply than JPEG.
+A crafted change of 4/255 per pixel controls an undefended FaceNet completely. Against an unseen architecture, plain PGD transfers weakly, but standard boosters raise impersonation transfer to ArcFace to over a third of pairs and dodging to nearly two thirds; with a second surrogate, half of all impostor pairs get through at 16/255, so architecture diversity is not a defense against a competent attacker. A half-robust surrogate, made by the same weight averaging, transfers better than either end of the dial. JPEG re-encoding protects only against attackers who ignore it. Adversarial fine-tuning gives real robustness against impersonation from 4/255, at a clean cost of 22 TAR points at equal FAR with this little training data, and a weight-interpolation dial lets a deployment buy part of that robustness for a fraction of the cost, more cheaply than JPEG. Neither should be deployed as is: both make the model reject most people wearing dark glasses, a cost that clean accuracy and adversarial robustness do not show.
 
 **Next steps:** adversarial training on a large identity-labelled set (e.g. CASIA-WebFace) to cut the clean cost; aligned faces and a second black-box target; a printable eyeglasses patch (the digital one is in section 3.4) and transfer methods for patches; face morphing with a detector.
 
