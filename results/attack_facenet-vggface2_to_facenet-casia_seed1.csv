@@ -1,0 +1,13 @@
+surrogates,target,mode,eps_255,success_rate,random_noise_rate,n
+facenet-vggface2,facenet-casia,dodging,0.0,0.0,0.0,200
+facenet-vggface2,facenet-casia,dodging,1.0,0.06,0.005,200
+facenet-vggface2,facenet-casia,dodging,2.0,0.195,0.005,200
+facenet-vggface2,facenet-casia,dodging,4.0,0.58,0.0,200
+facenet-vggface2,facenet-casia,dodging,8.0,0.96,0.015,200
+facenet-vggface2,facenet-casia,dodging,16.0,1.0,0.06,200
+facenet-vggface2,facenet-casia,impersonation,0.0,0.0,0.0,200
+facenet-vggface2,facenet-casia,impersonation,1.0,0.005,0.0,200
+facenet-vggface2,facenet-casia,impersonation,2.0,0.08,0.0,200
+facenet-vggface2,facenet-casia,impersonation,4.0,0.31,0.0,200
+facenet-vggface2,facenet-casia,impersonation,8.0,0.47,0.0,200
+facenet-vggface2,facenet-casia,impersonation,16.0,0.625,0.005,200

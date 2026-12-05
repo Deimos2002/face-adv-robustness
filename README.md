@@ -77,6 +77,10 @@ python operating_points.py results/scores_facenet-vggface2_to_facenet-vggface2_n
 # 8. uncertainty: 95 % Wilson intervals for every attack CSV, exact paired tests between two attacks
 python report.py
 python report.py results/pairs/attack_facenet-vggface2_to_facenet-casia.csv results/pairs/attack_facenet-vggface2_to_facenet-casia_mi1_di0.5.csv
+
+# 9. the same headline runs on other pair samples -> results/attack_..._seed<s>.csv (ArcFace runs with --eps 0,8,16)
+python attack.py --seed 1
+python attack.py --seed 1 --surrogates facenet-vggface2 --target arcface-r50 --eps 0,8,16 --momentum 1 --di 0.5
 ```
 
 Each attack run writes `results/attack_<surrogates>_to_<target>[_pgd<steps>][_mi<m>][_di<p>][_first|_seed<s>].csv` (one row per mode and eps) and `results/pairs/<same name>.csv` (one row per attacked pair), and prints a markdown table. The attacked pairs are a seeded random sample (`--seed`, default 0) of the test pairs the target decides correctly; `--sample first` takes the first n in LFW file order instead, which is how the results before this change were made (see *Threats to validity*). Runs made before per-pair output existed have no `results/pairs/` file.
@@ -253,12 +257,34 @@ Cross-check on all 1,000 test pairs for the undefended model (`results/scores_fa
 - **The clean cost is larger than the 1 %-FAR table shows.** The fine-tuned model's ROC is worse everywhere it was measured: to accept 95 % of genuine pairs it must accept 12 % of impostors (undefended: 0 %), and its robustness falls as the threshold is lowered (adversarial FAR at 8/255: 25 % → 63 % → 74 %). There is no threshold at which it is both accurate and robust. That is the trade-off to report, not a single TAR at one FAR.
 - **Dodging stays broken at every operating point:** at 8/255 at most 4 % of genuine pairs survive at the calibrated threshold. Adversarial training here protects the access-control direction (impersonation), not the evasion one.
 
+### Stability across pair samples
+
+Every table above attacks one random sample of 200 pairs (seed 0). To see how much a different sample moves a cell, the headline runs were repeated with `--seed 1` and `--seed 2`: white-box vggface2; transfer to casia (PGD, MI + DI); transfer to ArcFace (PGD, MI + DI, budgets 8 and 16 only); JPEG 10 naive and BPDA; the fine-tuned model white-box. Same models, steps and PGD random start; only the pairs change. Files: `results/attack_*_seed1.csv`, `*_seed2.csv`, with per-pair files.
+
+| Cell (impersonation unless noted) | seed 0 | seed 1 | seed 2 |
+|---|---|---|---|
+| vggface2 white-box, 2/255 | 84.5 % | 81.0 % | 85.5 % |
+| vggface2 -> casia, PGD, 8/255 | 47.0 % | 47.0 % | 46.0 % |
+| vggface2 -> casia, MI + DI, 8/255 | 61.0 % | 59.0 % | 60.5 % |
+| vggface2 -> arcface, PGD, 16/255 | 23.0 % | 18.5 % | 18.5 % |
+| vggface2 -> arcface, MI + DI, 16/255 | 36.0 % | 36.5 % | 37.0 % |
+| vggface2 -> arcface, dodging 16/255, PGD / MI + DI | 18.0 / 62.0 % | 23.0 / 65.0 % | 20.5 / 68.0 % |
+| JPEG 10, 8/255, naive / BPDA | 26.0 / 88.5 % | 26.5 / 86.0 % | 20.0 / 88.5 % |
+| Fine-tuned model (attempt 3), 8/255 | 27.0 % | 29.0 % | 27.0 % |
+| Fine-tuned model (attempt 3), dodging 8/255 | 89.0 % | 87.0 % | 83.5 % |
+
+**Reading:**
+- **Cells are stable to a few points.** Over all 64 cells run on the three seeds, 55 vary by 5 points or less and the largest range is 8.5 points (casia PGD impersonation at 4/255: 23.5 / 31.0 / 22.5 %). That is within what the Wilson intervals already allow for n = 200.
+- **Every paired finding holds on every seed.** MI + DI beats PGD on ArcFace at 8 and 16/255, both modes (McNemar p <= 2e-6 on seeds 1 and 2), and on casia impersonation at 4-16/255 (p <= 0.012). BPDA beats the naive attack on JPEG 10 at 8/255 (p <= 3e-36). The fine-tuned model's 27-29 % impersonation at 8/255 is the same on all three samples.
+- **Seed 0 was the high sample for plain PGD to ArcFace** (23.0 % against 18.5 % on the other two), so the MI + DI gain there is 1.6x on seed 0 and 2x on seeds 1 and 2.
+- **The three samples are not independent.** They are drawn from the same ~490 eligible pairs, so two seeds share about 80 of their 200 pairs. The seed range is a lower bound on the sampling spread, not a confidence interval.
+
 ## Threats to validity
 
 What a reviewer should discount, from the code and data as they are:
 
 - **Sample size and seeds.** 200 pairs per cell, one PGD run with one random start (seed 0). Intervals: `python report.py`. Differences inside the intervals are not findings unless a paired test (`report.py A B`) supports them.
-- **Which pairs.** `attack.py` attacks a seeded random sample (seed 0) of the correctly decided test pairs. Earlier versions took the first 200 in LFW file order, which is alphabetical by name (genuine test pair 200 is Jacques Chirac); `--sample first` still does, and reproduces those files byte for byte. Re-running every table on the random sample moved 166 of 186 cells by less than 5 points; the largest moves were plain PGD transfer to ArcFace (impersonation at 16/255: 12.5 -> 23.0 %) and the fine-tuned model (impersonation at 8/255: 20.0 -> 27.0 %). The attempt 1 and 2 rows are still on the old pairs. Only one sample seed has been run, so the spread between samples is not yet measured. Pairs also share identities, so the intervals are somewhat too narrow. `scores.py` attacks a seeded random sample (`--n`) or all 1,000 test pairs.
+- **Which pairs.** `attack.py` attacks a seeded random sample (seed 0) of the correctly decided test pairs. Earlier versions took the first 200 in LFW file order, which is alphabetical by name (genuine test pair 200 is Jacques Chirac); `--sample first` still does, and reproduces those files byte for byte. Re-running every table on the random sample moved 166 of 186 cells by less than 5 points; the largest moves were plain PGD transfer to ArcFace (impersonation at 16/255: 12.5 -> 23.0 %) and the fine-tuned model (impersonation at 8/255: 20.0 -> 27.0 %). The attempt 1 and 2 rows are still on the old pairs. Two more sample seeds for the headline cells move them by at most 8.5 points and change no paired finding (see *Stability across pair samples*); the other cells have one sample only. Pairs also share identities, so the intervals are somewhat too narrow. `scores.py` attacks a seeded random sample (`--n`) or all 1,000 test pairs.
 - **Operating point.** A success rate from `attack.py` is tied to each model's own threshold and to the pairs that model decides correctly. Models with different thresholds (vggface2 0.41, the `-at` model 0.56) are therefore compared at different operating points. `scores.py` + `operating_points.py` compare at equal clean TAR.
 - **Calibration of the `-at` threshold.** It is set on the held-out every-5th train pairs: 220 impostor pairs, so "1 % FAR" means "2 impostors above the threshold" (`threshold_at_far` keeps scores strictly above index `int(0.01 * 220) = 2`). The test FAR it produced, 2.0 % (10/500, 95 % CI [1.1, 3.6 %]), is consistent with that noise. Base models use all 1,100 train impostors (11 above the threshold).
 - **Preprocessing.** Fixed 128 x 128 crop, no alignment (see the shortcut in `common.py`). eps is measured on that crop; each model resizes it (160 x 160 FaceNet, 112 x 112 ArcFace), so the perturbation the network sees is the bilinear resample of an eps-bounded one.
@@ -276,7 +302,8 @@ Minimal version:
 - [ ] Better transfer, next: compare with Sibling-Attack / DPA ideas
 - [x] Robustness at matched clean TAR (`scores.py`, `operating_points.py`)
 - [x] Attack a seeded random pair sample instead of the alphabetical first 200 (`--sample`, `--seed`)
-- [ ] Repeat the headline cells over 3+ pair-sample seeds (`--seed 1`, `--seed 2`, ...)
+- [x] Repeat the headline cells over 3 pair-sample seeds (`--seed 1`, `--seed 2`)
+- [ ] Repeat over PGD random-start seeds too (the pair seed does not change PGD's own randomness)
 - [x] One defense (JPEG re-encoding at quality 75 / 30 / 10), clean accuracy cost
 - [x] Adaptive attack against that defense (BPDA, Athalye et al. 2018)
 - [x] Adversarial fine-tuning (Madry et al. 2017) on 1,760 fixed pairs: robust or accurate, not both
