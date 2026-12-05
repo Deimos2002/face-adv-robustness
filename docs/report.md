@@ -247,7 +247,7 @@ Transfer peaks halfway, in an inverted U (figure 3). The 50 % surrogate, with no
 - **Float images.** Attacks return floats, a real probe is 8-bit. Rounding to the 8-bit grid (which stays inside the eps ball, since LFW pixels and the budgets are on it) changed 7 of 6,000 decisions across white-box, AT and ArcFace-transfer runs, so the results stand.
 - **Preprocessing.** No face alignment. ArcFace sees a crop it was not trained on, which may lower its clean accuracy and change transfer rates.
 - **Pre-training overlap** with LFW identities was not checked; it affects clean accuracy more than the paired attack comparisons.
-- **Multiple comparisons.** About 70 paired tests are reported in the README. A Bonferroni bar over all of them is 7e-4; every conclusion in this report clears it except those stated as weak, and the 50 % surrogate's impersonation gain (p = 0.0009), which is just above it.
+- **Multiple comparisons.** About 95 paired tests are reported in the README. A Bonferroni bar over all of them is 5e-4; every conclusion in this report clears it except those stated as weak, and the 50 % surrogate's impersonation gain (p = 0.0009), which is just above it.
 
 ## 7. Related work
 
