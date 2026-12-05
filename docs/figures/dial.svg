@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 460" font-family="system-ui, sans-serif" font-size="12">
+<rect width="760" height="460" fill="#ffffff"/>
+<text x="64" y="24" font-size="15" font-weight="600" fill="#191919">Clean accuracy against robustness: WiSE-FT dial vs JPEG 10</text>
+<line x1="64" x2="570" y1="404.0" y2="404.0" stroke="#e5e5e5"/>
+<text x="56" y="408.0" text-anchor="end" fill="#666666">0 %</text>
+<line x1="64" x2="570" y1="337.6" y2="337.6" stroke="#e5e5e5"/>
+<text x="56" y="341.6" text-anchor="end" fill="#666666">20 %</text>
+<line x1="64" x2="570" y1="271.2" y2="271.2" stroke="#e5e5e5"/>
+<text x="56" y="275.2" text-anchor="end" fill="#666666">40 %</text>
+<line x1="64" x2="570" y1="204.8" y2="204.8" stroke="#e5e5e5"/>
+<text x="56" y="208.8" text-anchor="end" fill="#666666">60 %</text>
+<line x1="64" x2="570" y1="138.4" y2="138.4" stroke="#e5e5e5"/>
+<text x="56" y="142.4" text-anchor="end" fill="#666666">80 %</text>
+<line x1="64" x2="570" y1="72.0" y2="72.0" stroke="#e5e5e5"/>
+<text x="56" y="76.0" text-anchor="end" fill="#666666">100 %</text>
+<text x="82.7" y="422" text-anchor="middle" fill="#666666">75 %</text>
+<text x="176.4" y="422" text-anchor="middle" fill="#666666">80 %</text>
+<text x="270.1" y="422" text-anchor="middle" fill="#666666">85 %</text>
+<text x="363.9" y="422" text-anchor="middle" fill="#666666">90 %</text>
+<text x="457.6" y="422" text-anchor="middle" fill="#666666">95 %</text>
+<text x="551.3" y="422" text-anchor="middle" fill="#666666">100 %</text>
+<text x="317.0" y="448" text-anchor="middle" fill="#666666">clean TAR at an equal 1 % test FAR (higher is better)</text>
+<text transform="translate(16 238.0) rotate(-90)" text-anchor="middle" fill="#666666">impersonation success at 8/255 (lower is better)</text>
+<circle cx="70.0" cy="44.0" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<text x="80" y="48" fill="#191919">WiSE-FT dial (% of the way to AT)</text>
+<rect x="309.5" y="39.0" width="10" height="10" rx="1" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<text x="324.5" y="48" fill="#191919">JPEG 10 + BPDA</text>
+<polyline points="536.3,72.0 517.5,72.0 461.3,90.3 363.9,199.8 221.4,272.9 120.2,314.4" fill="none" stroke="#257de0" stroke-width="2" stroke-linejoin="round"/>
+<circle cx="536.3" cy="72.0" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<text x="532.3" y="92.0" fill="#666666" font-size="11">0 %</text>
+<circle cx="517.5" cy="72.0" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<text x="483.5" y="64.0" fill="#666666" font-size="11">25 %</text>
+<circle cx="461.3" cy="90.3" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<text x="427.3" y="82.3" fill="#666666" font-size="11">50 %</text>
+<circle cx="363.9" cy="199.8" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<text x="329.9" y="191.8" fill="#666666" font-size="11">75 %</text>
+<circle cx="221.4" cy="272.9" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<text x="187.4" y="264.9" fill="#666666" font-size="11">90 %</text>
+<circle cx="120.2" cy="314.4" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<text x="86.2" y="306.4" fill="#666666" font-size="11">100 %</text>
+<rect x="351.4" y="105.2" width="10" height="10" rx="1" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<text x="316.4" y="98.2" fill="#666666" font-size="11">JPEG 10 + BPDA</text>
+</svg>

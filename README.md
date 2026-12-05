@@ -67,6 +67,8 @@ python attack.py --surrogates facenet-vggface2 --target facenet-casia --momentum
 python attack.py --surrogates facenet-vggface2 --target facenet-casia --momentum 1
 python attack.py --surrogates facenet-vggface2 --target facenet-casia --di 0.5
 python attack.py --surrogates facenet-vggface2 --target arcface-r50 --eps 0,8,16 --momentum 1 --di 0.5
+python attack.py --surrogates facenet-vggface2 --target arcface-r50 --eps 0,8,16 --di 0.5
+python attack.py --surrogates facenet-vggface2,facenet-casia --target arcface-r50 --eps 0,8,16 --momentum 1 --di 0.5
 
 # 7. per-pair attacked scores (same seeded 200 pairs for both models; no --n = all 1,000) -> compare at equal clean TAR
 python scores.py --surrogates facenet-vggface2 --target facenet-vggface2 --n 200
@@ -88,6 +90,12 @@ python baseline.py --model facenet-vggface2-at75
 python attack.py --surrogates facenet-vggface2-at75 --target facenet-vggface2-at75
 python attack.py --surrogates facenet-vggface2-at75 --target facenet-vggface2-at75 --steps 100 --eps 0,4,8,16
 python attack.py --surrogates facenet-vggface2 --target facenet-vggface2-at75
+# ... and each dial point as a transfer surrogate against ArcFace (pct = 25, 50, 100 = "-at")
+python attack.py --surrogates facenet-vggface2-at50 --target arcface-r50 --eps 0,8,16
+python attack.py --surrogates facenet-vggface2-at50,facenet-casia --target arcface-r50 --eps 0,8,16 --momentum 1 --di 0.5
+
+# 11. figures for docs/report.md -> docs/figures/*.svg (plain SVG, no extra dependency)
+python figures.py
 ```
 
 Each attack run writes `results/attack_<surrogates>_to_<target>[_pgd<steps>][_mi<m>][_di<p>][_first|_seed<s>].csv` (one row per mode and eps) and `results/pairs/<same name>.csv` (one row per attacked pair), and prints a markdown table. The attacked pairs are a seeded random sample (`--seed`, default 0) of the test pairs the target decides correctly; `--sample first` takes the first n in LFW file order instead, which is how the results before this change were made (see *Threats to validity*). Runs made before per-pair output existed have no `results/pairs/` file.
@@ -161,13 +169,21 @@ Surrogate facenet-vggface2, target arcface-r50 (other architecture, black box), 
 | flipped by PGD only / MI + DI only, McNemar p | 1 / 22, p = 6e-6 | 4 / 30, p = 6e-6 | 0 / 31, p = 9e-10 | 0 / 88, p = 7e-27 |
 | For comparison: vggface2 + casia ensemble, PGD | 19.5 % [14.6, 25.5] | 29.5 % [23.6, 36.2] | 10.5 % [7.0, 15.5] | 33.0 % [26.9, 39.8] |
 | flipped by ensemble only / MI + DI only, McNemar p | 4 / 10, p = 0.18 | 11 / 24, p = 0.041 | 2 / 29, p = 5e-7 | 3 / 61, p = 5e-15 |
+| DI alone | 17.0 % [12.4, 22.8] | 31.5 % [25.5, 38.2] | 13.5 % [9.4, 18.9] | 40.0 % [33.5, 46.9] |
+| flipped by DI only / MI + DI only, McNemar p | 2 / 13, p = 0.0074 | 6 / 15, p = 0.078 | 0 / 21, p = 1e-6 | 4 / 48, p = 1e-10 |
+| **vggface2 + casia ensemble, MI + DI** | **32.5 %** [26.4, 39.3] | **50.0 %** [43.1, 56.9] | **36.0 %** [29.7, 42.9] | **76.5 %** [70.2, 81.8] |
+| flipped by single-surrogate MI + DI only / ensemble MI + DI only, McNemar p | 3 / 23, p = 9e-5 | 6 / 34, p = 8e-6 | 6 / 30, p = 7e-5 | 3 / 32, p = 4e-7 |
 
-Random-noise control for the MI + DI run: 0 %.
+Random-noise control for the MI + DI, DI and ensemble MI + DI runs: 0 %.
+
+![Transfer to ArcFace by budget](docs/figures/transfer_arcface.svg)
 
 **Reading:**
 - **DI is the booster that matters most; momentum alone helps a little and only at small budgets.** MI alone adds 4-7 points of impersonation at 4-8/255 (p = 0.039 and 0.0066) and nothing at 16/255 (59.0 % against 61.5 %, p = 0.44). On the earlier, alphabetical pair sample the same comparison was not significant (p >= 0.065), so the MI effect is small and depends on the sample. DI alone adds 14 points of impersonation at 16/255 (61.5 -> 75.5 %; 29 pairs flipped by DI only, 1 by PGD only).
 - **MI + DI is the best attack at 4-8/255** (impersonation +7.5 and +14 points over PGD, p <= 3e-4; against DI alone: p = 0.29 at 4/255 and 0.0072 at 8/255). At 16/255 it is not better than DI alone (73.0 % against 75.5 %, p = 0.44). With a large budget and a fixed step size, momentum seems to overshoot. That is a hypothesis; it has not been tested.
-- **Against ArcFace, MI + DI on one surrogate beats a second surrogate.** It raises impersonation transfer from 12.0 to 22.5 % at 8/255 and from 23.0 to 36.0 % at 16/255, and dodging from 18.0 to 62.0 % at 16/255. It beats the two-surrogate PGD ensemble clearly on dodging (p <= 5e-7) but only weakly on impersonation (p = 0.18 at 8/255, 0.041 at 16/255). The earlier reading "a different architecture stops most of the attack" was a statement about plain PGD, not about a transfer attacker. Next: MI + DI on the ensemble, and DI alone on ArcFace.
+- **Against ArcFace, MI + DI on one surrogate beats a second surrogate.** It raises impersonation transfer from 12.0 to 22.5 % at 8/255 and from 23.0 to 36.0 % at 16/255, and dodging from 18.0 to 62.0 % at 16/255. It beats the two-surrogate PGD ensemble clearly on dodging (p <= 5e-7) but only weakly on impersonation (p = 0.18 at 8/255, 0.041 at 16/255). The earlier reading "a different architecture stops most of the attack" was a statement about plain PGD, not about a transfer attacker.
+- **On ArcFace, momentum matters more than on casia.** DI alone adds 5-9 points of impersonation over PGD (p <= 0.0063) and 22 of dodging at 16/255; adding momentum on top adds another 22 points of dodging at 16/255 (p = 1e-10) and 5.5 of impersonation at 8/255 (p = 0.0074).
+- **Boosters and a second surrogate add up.** MI + DI on the two-surrogate ensemble reaches **50.0 % impersonation and 76.5 % dodging at 16/255**, against 36.0 and 62.0 % for one surrogate (p <= 8e-6) and 29.5 and 33.0 % for the ensemble without boosters. Half of all impostor pairs now pass on a model the attacker never queried, with two public FaceNets and two standard tricks.
 - **The pair sample mattered most here.** On the earlier alphabetical sample, plain PGD to ArcFace reached only 12.5 % impersonation at 16/255 and MI + DI looked like a 2.5x gain; on the random sample PGD reaches 23.0 % and the gain is 1.6x. Both samples are 200 pairs from the same 500, so neither is wrong. The gap shows how much one 200-pair sample can move a cell, and why the headline cells still need more seeds.
 - The paired test matters. The MI + DI interval at 4/255 ([25.0, 37.7]) overlaps PGD's ([18.2, 29.8]), but 16 pairs flip only under MI + DI against 1 only under PGD (p = 0.0003). Comparing intervals alone would have called this a tie.
 
@@ -243,7 +259,7 @@ The attempt-3 threshold is fit on only 220 impostor pairs (see *Threats to valid
 | Attempt 3, random-noise control | 0 % | 0.5 % | 0.5 % | 3.0 % |
 
 **Reading:**
-- **No sign of gradient masking:** transfer from the original model stays far below white-box (at most 5 %), and PGD-100 never does worse than PGD-20. For attempt 3 it adds 0-1.5 points up to 8/255 but 5.5 points at 16/255 (71.5 -> 77.0 %; 11 pairs gained, 0 lost, p = 0.001). That is not masking, which would show as an attack that stops improving; it means PGD-20 has not fully converged at large budgets, so the 16/255 cell is a lower bound. Whatever robustness there is up to 8/255 is real.
+- **No sign of gradient masking:** transfer from the original model stays far below white-box (at most 5 %), and PGD-100 never does worse than PGD-20. For attempt 3 it adds 0-1.5 points up to 8/255 but 5.5 points at 16/255 (71.5 -> 77.0 %; 11 pairs gained, 0 lost, p = 0.001). That is not masking, which would show as an attack that stops improving; it means PGD-20 has not fully converged at large budgets, so the PGD-20 16/255 cell is a lower bound. PGD-200 (`--steps 200`) gives exactly the PGD-100 rates (impersonation 28.5 % at 8/255 and 77.0 % at 16/255; 2 pairs differ each way), so PGD-100 has converged and 77.0 % is the figure to use. Whatever robustness there is up to 8/255 is real.
 - **Attempt 1** buys real robustness (impersonation at 4/255: 100 % -> 37 %) but wrecks the clean system: with the threshold set on pairs the model had memorised, it accepts 26 % of impostors on new people. That calibration was a methodology error; its attack numbers are not comparable.
 - **Attempt 2** keeps the clean system (98.0 % accuracy, 1.2 % FAR) through the anchor and honest calibration, but most of the robustness is gone: gains only at 2-4/255. It also becomes more sensitive to plain noise (35 % dodging from random noise at 16/255), because its higher threshold leaves genuine pairs closer to the boundary.
 - **Attempt 3** trains on identity-labelled photos instead of a fixed pair list: every LFW person with >= 2 photos except anyone in the test or calibration pairs (4,912 photos, 937 people), with 4,000 fresh pairs per epoch. It is the first defense that survives the adaptive attack: impersonation at 8/255 falls from 100 % to 27 % (28.5 % with PGD-100), against 88.5 % for JPEG 10 under BPDA, with no sign of gradient masking (PGD-100 within 1.5 points of PGD-20 up to 8/255, transfer at most 5 %, noise at most 0.5 %).
@@ -298,6 +314,26 @@ n = 200 per attack cell (95 % Wilson intervals: `python report.py`). Random nois
 - **Dodging robustness saturates early:** from 75 % on, dodging at 4/255 stays near 50 % while impersonation keeps falling. The fine-tuning protects the access-control direction much more than the evasion one, at every point of the dial.
 - **Limits:** one AT model, one pair sample per point, and each point's own 220-impostor calibration (the bootstrap TAR range of the 75 % point is 83-96 %).
 
+![Clean TAR against impersonation at 8/255 along the dial](docs/figures/dial.svg)
+
+#### The dial as a transfer surrogate
+
+A slightly robust surrogate can transfer better than a standard one (arena solution a010 saw this on the old pairs; Springer et al. 2021 report it for image classifiers). Here each dial point is the PGD surrogate against ArcFace, with the same pairs, steps and step size as the plain vggface2 row above:
+
+| Surrogate -> arcface-r50, PGD | Imp. 8/255 | Imp. 16/255 | Dodg. 8/255 | Dodg. 16/255 |
+|---|---|---|---|---|
+| 0 % (`facenet-vggface2`) | 12.0 % | 23.0 % | 8.5 % | 18.0 % |
+| 25 % | 17.5 %, p = 0.0034 | 27.5 %, p = 0.093 | 17.0 %, p = 8e-5 | 48.0 %, p = 3e-17 |
+| **50 %** | 17.0 %, p = 0.013 | **32.0 %**, p = 0.0009 | 15.0 %, p = 0.0023 | **68.5 %**, p = 2e-29 |
+| 100 % (`facenet-vggface2-at`) | 6.0 %, p = 0.0042 | 13.5 %, p = 0.0026 | 4.0 %, p = 0.035 | 28.0 %, p = 0.0055 |
+
+p: exact McNemar against the 0 % row, same pairs. Random noise: at most 0.5 %.
+
+- **Transfer peaks halfway.** The 50 % surrogate lifts dodging at 16/255 from 18.0 to 68.5 % (102 pairs flipped only by it, 1 only by the original) and impersonation from 23.0 to 32.0 %. The fully robust model transfers worse than the original for impersonation (13.5 %): its gradients are smoother, but it no longer computes the same features as ArcFace.
+- **No booster needed.** Plain PGD from the 50 % surrogate matches MI + DI from the original on dodging at 16/255 (68.5 against 62.0 %, p = 0.079) and on impersonation at 16/255 (32.0 against 36.0 %, p = 0.18). It costs nothing at attack time; the attacker only needs a robust fine-tune and a weight average.
+- **It holds on other pair samples.** On pair seeds 1 and 2 the 50 % surrogate against plain PGD from the original: dodging at 16/255 65.0 against 23.0 % and 63.5 against 20.5 % (p <= 2e-24), impersonation at 16/255 27.0 against 18.5 % and 32.0 against 18.5 % (p = 0.0023 and 4e-5). At 8/255 the impersonation gain is small and not significant on seed 1 (p = 0.23). Files: `results/attack_facenet-vggface2-at50_to_arcface-r50_seed{1,2}.csv`.
+- **It adds to the boosters at 16/255, not at 8/255.** With MI + DI, the 50 % surrogate reaches 41.5 % impersonation and 78.5 % dodging at 16/255 (vs 36.0 and 62.0 % from the original; p = 0.061 and 6e-6). Swapped into the two-surrogate ensemble (50 % point + casia, MI + DI) it gives the strongest transfer attack here: **62.0 % impersonation and 85.0 % dodging on ArcFace at 16/255**, against 50.0 and 76.5 % with the original vggface2 in the ensemble (p = 0.0002 and 0.0033). At 8/255 it gains nothing (impersonation 32.0 against 32.5 %) and loses on dodging (28.5 against 36.0 %, p = 0.0081). Seed 0 only. Files: `results/attack_facenet-vggface2-at50*_to_arcface-r50_mi1_di0.5.csv`.
+
 ### Stability across pair samples
 
 Every table above attacks one random sample of 200 pairs (seed 0). To see how much a different sample moves a cell, the headline runs were repeated with `--seed 1` and `--seed 2`: white-box vggface2; transfer to casia (PGD, MI + DI); transfer to ArcFace (PGD, MI + DI, budgets 8 and 16 only); JPEG 10 naive and BPDA; the fine-tuned model white-box. Same models, steps and PGD random start; only the pairs change. Files: `results/attack_*_seed1.csv`, `*_seed2.csv`, with per-pair files.
@@ -331,6 +367,7 @@ What a reviewer should discount, from the code and data as they are:
 - **Calibration of the `-at` threshold.** It is set on the held-out every-5th train pairs: 220 impostor pairs, so "1 % FAR" means "2 impostors above the threshold" (`threshold_at_far` keeps scores strictly above index `int(0.01 * 220) = 2`). The test FAR it produced, 2.0 % (10/500, 95 % CI [1.1, 3.6 %]), is consistent with that noise. A bootstrap of the calibration pairs puts its test operating point anywhere in TAR 78-90 % / FAR 1.4-6 % (`results/baseline_facenet-vggface2-at.json`, key `bootstrap_95`), against 99.0-99.2 % / 1.0-2.4 % for the undefended model. Base models use all 1,100 train impostors (11 above the threshold). Attack success rates depend on the threshold too, so the AT attack cells carry this calibration uncertainty on top of their Wilson intervals; the matched-TAR comparison (`operating_points.py`) avoids it.
 - **Preprocessing.** Fixed 128 x 128 crop, no alignment (see the shortcut in `common.py`). eps is measured on that crop; each model resizes it (160 x 160 FaceNet, 112 x 112 ArcFace), so the perturbation the network sees is the bilinear resample of an eps-bounded one.
 - **Overlap with pre-training data.** Not checked: LFW test identities may appear in VGGFace2, CASIA-WebFace or WebFace600K. This affects clean accuracy more than the attack comparisons, which share the same pairs.
+- **Multiple comparisons.** This README quotes about 70 paired p-values. A Bonferroni bar over all of them is 0.05 / 70 = 7e-4. Every headline finding clears it: white-box breaks, MI + DI over PGD on ArcFace, the ensemble with MI + DI over one surrogate, BPDA over naive JPEG, the AT model over the original, the 75 % dial point over JPEG 10 at 8/255, and the 50 % surrogate's dodging transfer. The following are only nominal (0.0007 < p < 0.05) and should be read as suggestive: the MI-alone gains on casia, single-surrogate MI + DI over the plain PGD ensemble on ArcFace impersonation (p = 0.041), the 50 % surrogate's impersonation gain (p = 0.0009), the dial over JPEG at 4/255 (p = 0.023), and the PGD-100 gains on the defended models.
 - **One dataset.** LFW only, at 1 % FAR. Operational face verification is evaluated at much lower FAR (e.g. 0.1 % or below), which LFW's 500 test impostor pairs cannot resolve.
 
 ## Roadmap
@@ -341,6 +378,8 @@ Minimal version:
 - [x] Transfer attack, with an ensemble surrogate
 - [x] Uncertainty for every result: Wilson intervals, per-pair outputs, exact paired tests (`report.py`)
 - [x] Better transfer, first step: momentum (MI-FGSM) and input diversity (DI), ablated on the same pairs
+- [x] Better transfer, second step: DI alone and MI + DI on the two-surrogate ensemble against ArcFace (50 % impersonation at 16/255)
+- [x] Slightly robust surrogates: the dial's 50 % point transfers best (dodging on ArcFace 18 -> 68.5 % at 16/255 with plain PGD; with casia and MI + DI, 62 % impersonation)
 - [ ] Better transfer, next: compare with Sibling-Attack / DPA ideas
 - [x] Robustness at matched clean TAR (`scores.py`, `operating_points.py`)
 - [x] Attack a seeded random pair sample instead of the alphabetical first 200 (`--sample`, `--seed`)
@@ -352,7 +391,7 @@ Minimal version:
 - [x] Adversarial fine-tuning on 4,912 identity-labelled photos: survives the adaptive attack, costs 16.6 points of TAR at its own threshold (22.2 at an equal 1 % test FAR)
 - [x] Robustness dial without retraining (WiSE-FT weight interpolation): at equal clean cost it beats JPEG 10 + BPDA
 - [ ] Larger training set (e.g. CASIA-WebFace) to cut the clean-accuracy cost
-- [x] Technical report ([docs/report.md](docs/report.md))
+- [x] Technical report ([docs/report.md](docs/report.md)), with figures (`figures.py`)
 
 Full version:
 - [ ] Face morphing attack and a simple morphing attack detector
@@ -375,4 +414,5 @@ Technical report (the argument and headline numbers in paper form): [docs/report
 - Wilson. *Probable Inference, the Law of Succession, and Statistical Inference.* JASA 22(158), 1927 (score interval).
 - Brown, Cai, DasGupta. *Interval Estimation for a Binomial Proportion.* Statistical Science 16(2), 2001 (why Wilson, not the normal approximation).
 - Wortsman et al. *Robust Fine-Tuning of Zero-Shot Models.* CVPR 2022, [arXiv:2109.01903](https://arxiv.org/abs/2109.01903) (WiSE-FT, weight interpolation).
+- Springer, Mitchell, Kenyon. *A Little Robustness Goes a Long Way: Leveraging Robust Features for Targeted Transfer Attacks.* NeurIPS 2021, [arXiv:2106.02105](https://arxiv.org/abs/2106.02105) (slightly robust surrogates).
 - McNemar. *Note on the Sampling Error of the Difference between Correlated Proportions or Percentages.* Psychometrika 12(2), 1947 (paired test).
