@@ -2,7 +2,7 @@ import pytest
 import torch
 import torch.nn.functional as F
 
-from common import JpegDefense, sample_pairs
+from common import JpegDefense, mix_weights, sample_pairs
 from metrics import mcnemar_p, rates, threshold_at_far, threshold_at_tar, wilson
 from pgd import diverse, ensemble, pgd
 
@@ -113,3 +113,11 @@ def test_pgd_per_pair_sign_moves_each_pair_its_own_way():
 
     delta = (model(adv) * ref).sum(1) - (model(x) * ref).sum(1)
     assert (delta * sign.flatten() > 0).all()
+
+
+def test_mix_weights_interpolates_floats_and_is_exact_at_the_ends():
+    a = {"w": torch.randn(5), "n": torch.tensor(3)}
+    b = {"w": torch.randn(5), "n": torch.tensor(7)}
+    assert torch.equal(mix_weights(a, b, 0.0)["w"], a["w"]) and torch.equal(mix_weights(a, b, 1.0)["w"], b["w"])
+    assert torch.allclose(mix_weights(a, b, 0.25)["w"], 0.75 * a["w"] + 0.25 * b["w"])
+    assert mix_weights(a, b, 0.25)["n"] == 7

@@ -67,8 +67,15 @@ class JpegDefense(torch.nn.Module):
         return self.model(x + (jpeg - x).detach())  # value: jpeg; gradient w.r.t. x: identity
 
 
+def mix_weights(a, b, t):
+    """State dict t of the way from a to b (WiSE-FT, Wortsman et al. 2022): float tensors interpolated, exact at t = 0
+    and 1; integer buffers (BatchNorm batch counters) taken from b."""
+    return {k: torch.lerp(a[k], b[k], t) if a[k].is_floating_point() else b[k] for k in a}
+
+
 def load_model(name):
     """'facenet-vggface2', 'facenet-casia', 'facenet-vggface2-at' (adversarially fine-tuned, see train_at.py),
+    'facenet-vggface2-at<pct>' (weights pct % of the way from facenet-vggface2 to facenet-vggface2-at),
     all differentiable, or 'arcface-r50' (black-box target only).
     Suffix '-jpeg<q>' puts the model behind a JPEG defense of quality q, e.g. 'facenet-vggface2-jpeg75'."""
     name, _, quality = name.partition("-jpeg")
@@ -76,13 +83,16 @@ def load_model(name):
         model = ArcFaceONNX()
     else:
         weights = {"facenet-vggface2": "vggface2", "facenet-casia": "casia-webface", "facenet-vggface2-at": "vggface2"}
-        if name not in weights:
-            raise ValueError(f"unknown model {name!r}; choose from {[*weights, 'arcface-r50']}, optionally + '-jpeg<q>'")
-        model = FaceModel(weights[name])
-        if name.endswith("-at"):
+        base, at, pct = name.partition("-at")
+        if base + at not in weights or not (pct == "" or pct.isdigit() and 0 <= int(pct) <= 100):
+            raise ValueError(f"unknown model {name!r}; choose from {[*weights, 'arcface-r50']}, '-at' optionally + "
+                             "'<pct>' (0-100), optionally + '-jpeg<q>'")
+        model = FaceModel(weights[base + at])
+        if at:
             if not AT_PATH.exists():
                 raise FileNotFoundError(f"{AT_PATH} missing: run python train_at.py")
-            model.net.load_state_dict(torch.load(AT_PATH, map_location="cpu"))
+            at_weights = torch.load(AT_PATH, map_location="cpu")
+            model.net.load_state_dict(mix_weights(model.net.state_dict(), at_weights, int(pct) / 100) if pct else at_weights)
         model = model.to(DEVICE)
     return JpegDefense(model, int(quality)) if quality else model
 
