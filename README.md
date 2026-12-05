@@ -203,16 +203,19 @@ Sharif et al. (2016) fooled face recognition with printed eyeglass frames. Here 
 | Glasses frame, PGD-100 | Imp. 16/255 | 32/255 | 64/255 | any colour (255) | Dodg. 16/255 | 32/255 | 64/255 | 255 |
 |---|---|---|---|---|---|---|---|---|
 | vggface2 -> vggface2 (white-box) | 43.0 % | 76.0 % | 88.0 % | **94.5 %** | 55.5 % | 92.0 % | 98.5 % | 100 % |
+| 50 % dial point (white-box) | 13.0 % | 29.0 % | 53.5 % | 69.5 % | 30.0 % | 75.0 % | 98.0 % | 100 % |
+| 75 % dial point (white-box) | 7.5 % | 21.0 % | 41.0 % | 62.5 % | 19.5 % | 63.5 % | 95.0 % | 100 % |
 | vggface2-at -> vggface2-at (white-box) | 5.5 % | 11.0 % | 27.0 % | **49.5 %** | 25.5 % | 64.0 % | 93.0 % | 100 % |
 | vggface2 -> casia (transfer) | 3.5 % | 7.5 % | 7.5 % | 3.0 % | 14.0 % | 29.0 % | 42.5 % | 57.5 % |
 | vggface2 -> arcface (transfer) | | | 0.5 % | 0 % | | | 0.5 % | 0.5 % |
+| vggface2 -> arcface, MI + DI | | | 1.0 % | 0 % | | | 0.5 % | 1.0 % |
 
 ![Clean probe, probe with the adversarial frame, and the enrolled impostor reference](docs/figures/glasses_example.png)
 
 **Reading:**
 - **A frame is enough against an undefended model.** With any colour allowed, 94.5 % of impostor pairs are accepted and every genuine pair is rejected; at 32/255 inside the frame, 76 % of impersonations succeed.
-- **L-inf adversarial training helps against the patch, partly.** The AT model was never trained on patches, yet the unbounded frame breaks only 49.5 % of its impostor pairs (against 94.5 %). But it is fragile to occlusion: a *random* full-contrast frame alone rejects 60.5 % of its genuine pairs (undefended: 3.5 %).
-- **The patch does not transfer.** From vggface2 it reaches at most 7.5 % impersonation on casia and nothing on ArcFace (at most 0.5 %, the noise level). Dodging on casia (57.5 % at 255) is partly occlusion: random frames alone reach 20 %. A patch attacker needs the target model, or a transfer method this study did not try.
+- **L-inf adversarial training helps against the patch, partly.** The AT model was never trained on patches, yet the unbounded frame breaks only 49.5 % of its impostor pairs (against 94.5 %). Along the dial, patch robustness grows with the weight on the AT model (impersonation at 255: 94.5, 69.5, 62.5, 49.5 % at 0, 50, 75, 100 %). But robustness to occlusion falls in step: a *random* full-contrast frame alone rejects 3.5, 26.0, 38.0 and 60.5 % of genuine pairs. L-inf fine-tuning trades sensitivity to adversarial frames for sensitivity to any frame.
+- **The patch does not transfer.** From vggface2 it reaches at most 7.5 % impersonation on casia and nothing on ArcFace (at most 0.5 %, the noise level; with MI + DI, at most 1.0 %). Dodging on casia (57.5 % at 255) is partly occlusion: random frames alone reach 20 %. A patch attacker needs the target model, or a transfer method this study did not try.
 - **Limits:** one fixed frame position for unaligned crops (so the frame is sometimes off the eyes), digital only, one seed.
 
 ### Defense: JPEG re-encoding, and an adaptive attack against it

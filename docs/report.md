@@ -111,11 +111,14 @@ A digital version of the eyeglasses attack of Sharif et al. (2016): PGD-100 rest
 | Glasses frame, PGD-100 | Imp. 16/255 | 32/255 | 64/255 | any colour (255) | Dodg. 16/255 | 32/255 | 64/255 | 255 |
 |---|---|---|---|---|---|---|---|---|
 | vggface2 -> vggface2 (white-box) | 43.0 % | 76.0 % | 88.0 % | **94.5 %** | 55.5 % | 92.0 % | 98.5 % | 100 % |
+| 50 % dial point (white-box) | 13.0 % | 29.0 % | 53.5 % | 69.5 % | 30.0 % | 75.0 % | 98.0 % | 100 % |
+| 75 % dial point (white-box) | 7.5 % | 21.0 % | 41.0 % | 62.5 % | 19.5 % | 63.5 % | 95.0 % | 100 % |
 | vggface2-at -> vggface2-at (white-box) | 5.5 % | 11.0 % | 27.0 % | **49.5 %** | 25.5 % | 64.0 % | 93.0 % | 100 % |
 | vggface2 -> casia (transfer) | 3.5 % | 7.5 % | 7.5 % | 3.0 % | 14.0 % | 29.0 % | 42.5 % | 57.5 % |
 | vggface2 -> arcface (transfer) | - | - | 0.5 % | 0 % | - | - | 0.5 % | 0.5 % |
+| vggface2 -> arcface, MI + DI | - | - | 1.0 % | 0 % | - | - | 0.5 % | 1.0 % |
 
-A frame alone controls the undefended model (94.5 % impersonation). The L-inf fine-tuned model resists it partly (49.5 %) without ever seeing a patch in training, but a random full-contrast frame alone rejects 60.5 % of its genuine pairs. The patch does not transfer: at most 7.5 % impersonation on casia and nothing on ArcFace. So against the black-box target, the L-inf perturbation with boosters is the much stronger threat; the patch matters when the attacker has the model.
+A frame alone controls the undefended model (94.5 % impersonation). The L-inf fine-tuned model resists it partly (49.5 %) without ever seeing a patch in training, but a random full-contrast frame alone rejects 60.5 % of its genuine pairs. Along the dial the two move together: impersonation with an unbounded frame falls from 94.5 to 69.5, 62.5 and 49.5 % (0, 50, 75, 100 %), while random frames reject 3.5, 26.0, 38.0 and 60.5 % of genuine pairs. The patch does not transfer: at most 7.5 % impersonation on casia and nothing on ArcFace, even with MI + DI. So against the black-box target, the L-inf perturbation with boosters is the much stronger threat; the patch matters when the attacker has the model.
 
 ## 4. Defenses
 
