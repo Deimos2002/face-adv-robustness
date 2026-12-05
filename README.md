@@ -37,7 +37,7 @@ The first run downloads LFW through scikit-learn (~230 MB, cached in `~/scikit_l
 ## Run
 
 ```powershell
-# 1. thresholds, one per model -> results/baseline_<model>.json
+# 1. thresholds, one per model -> results/baseline_<model>.json (also: calibration bootstrap, test AUC, TAR at equal test FAR)
 python baseline.py --model facenet-vggface2
 python baseline.py --model facenet-casia
 python baseline.py --model arcface-r50
@@ -204,6 +204,15 @@ Random-noise control stays at or below 2.5 % in every defended setting.
 | Attempt 2: anchor weight 5, threshold on held-out train pairs | 97.2 % | 1.2 % | 98.0 % |
 | Attempt 3: 4,912 photos of 937 unseen-in-eval people, fresh pairs, anchor 1 | 82.6 % | 2.0 % | 90.3 % |
 
+The attempt-3 threshold is fit on only 220 impostor pairs (see *Threats to validity*), so its operating point is uncertain, and the two models above sit at different test FARs (1.8 % and 2.0 %). `baseline.py` therefore also reports a calibration bootstrap (1,000 resamples of the calibration pairs, threshold refit each time, applied to test), the test ROC AUC, and the TAR at an equal 1 % FAR set on the test pairs themselves (a like-for-like comparison, not a deployable threshold):
+
+| Model | TAR at its threshold | 95 % bootstrap, TAR / FAR | Test AUC | TAR at equal 1 % test FAR |
+|---|---|---|---|---|
+| No defense (vggface2) | 99.2 % | 99.0-99.2 % / 1.0-2.4 % | 0.9985 | 99.2 % |
+| Attempt 3 (vggface2-at) | 82.6 % | **78.2-90.0 % / 1.4-6.0 %** | 0.9823 | **77.0 %** |
+| JPEG 10 | 93.2 % | 90.4-95.6 % / 1.2-1.8 % | 0.9960 | 89.6 % |
+| casia (for scale) | 94.8 % | 92.0-95.8 % / 1.4-2.0 % | 0.9931 | 90.8 % |
+
 | Impersonation success | eps 2/255 | 4/255 | 8/255 | 16/255 |
 |---|---|---|---|---|
 | No defense, white-box | 84.5 % | 100 % | 100 % | 100 % |
@@ -231,7 +240,7 @@ Random-noise control stays at or below 2.5 % in every defended setting.
 - **Attempt 1** buys real robustness (impersonation at 4/255: 100 % -> 37 %) but wrecks the clean system: with the threshold set on pairs the model had memorised, it accepts 26 % of impostors on new people. That calibration was a methodology error; its attack numbers are not comparable.
 - **Attempt 2** keeps the clean system (98.0 % accuracy, 1.2 % FAR) through the anchor and honest calibration, but most of the robustness is gone: gains only at 2-4/255. It also becomes more sensitive to plain noise (35 % dodging from random noise at 16/255), because its higher threshold leaves genuine pairs closer to the boundary.
 - **Attempt 3** trains on identity-labelled photos instead of a fixed pair list: every LFW person with >= 2 photos except anyone in the test or calibration pairs (4,912 photos, 937 people), with 4,000 fresh pairs per epoch. It is the first defense that survives the adaptive attack: impersonation at 8/255 falls from 100 % to 27 % (28.5 % with PGD-100), against 88.5 % for JPEG 10 under BPDA, with no sign of gradient masking (PGD-100 within 1.5 points of PGD-20 up to 8/255, transfer at most 5 %, noise at most 0.5 %).
-- **The price is clean accuracy:** TAR drops from 99.2 % to 82.6 % at 2 % FAR, so about 1 genuine user in 6 is rejected. The defense is also lopsided: impersonation (the access-control threat) is well defended, dodging much less (89.0 % at 8/255), partly because the stricter threshold (0.56 vs 0.41) leaves genuine pairs closer to the boundary.
+- **The price is clean accuracy, and it is larger than the calibrated threshold shows:** TAR drops from 99.2 % to 82.6 % at the model's own threshold (2 % test FAR), so about 1 genuine user in 6 is rejected. At the same 1 % FAR as the undefended model it is 77.0 %, nearly 1 in 4. And the 220-impostor calibration leaves the operating point loose: its bootstrap range is TAR 78-90 % at FAR 1.4-6 %. Report the AT model by its AUC (0.982 against 0.9985) or at an equal FAR, not by one calibrated TAR. The defense is also lopsided: impersonation (the access-control threat) is well defended, dodging much less (89.0 % at 8/255), partly because the stricter threshold (0.56 vs 0.41) leaves genuine pairs closer to the boundary.
 - **The trade-off is the finding:** robustness bought by adversarial training is real but costs clean accuracy, and the price falls with more data. Excluding every evaluation identity left only 937 people; published adversarial training for faces uses hundreds of thousands of identity-labelled images (e.g. CASIA-WebFace in RobFR).
 - **Control for the stricter threshold:** see *Robustness at matched clean TAR* below. At 2/255 most of the gain is the threshold. From 4/255 up the gain is real (impersonation at 8/255: 25 % against 100 % for the undefended model at the same clean TAR).
 
@@ -286,7 +295,7 @@ What a reviewer should discount, from the code and data as they are:
 - **Sample size and seeds.** 200 pairs per cell, one PGD run with one random start (seed 0). Intervals: `python report.py`. Differences inside the intervals are not findings unless a paired test (`report.py A B`) supports them.
 - **Which pairs.** `attack.py` attacks a seeded random sample (seed 0) of the correctly decided test pairs. Earlier versions took the first 200 in LFW file order, which is alphabetical by name (genuine test pair 200 is Jacques Chirac); `--sample first` still does, and reproduces those files byte for byte. Re-running every table on the random sample moved 166 of 186 cells by less than 5 points; the largest moves were plain PGD transfer to ArcFace (impersonation at 16/255: 12.5 -> 23.0 %) and the fine-tuned model (impersonation at 8/255: 20.0 -> 27.0 %). The attempt 1 and 2 rows are still on the old pairs. Two more sample seeds for the headline cells move them by at most 8.5 points and change no paired finding (see *Stability across pair samples*); the other cells have one sample only. Pairs also share identities, so the intervals are somewhat too narrow. `scores.py` attacks a seeded random sample (`--n`) or all 1,000 test pairs.
 - **Operating point.** A success rate from `attack.py` is tied to each model's own threshold and to the pairs that model decides correctly. Models with different thresholds (vggface2 0.41, the `-at` model 0.56) are therefore compared at different operating points. `scores.py` + `operating_points.py` compare at equal clean TAR.
-- **Calibration of the `-at` threshold.** It is set on the held-out every-5th train pairs: 220 impostor pairs, so "1 % FAR" means "2 impostors above the threshold" (`threshold_at_far` keeps scores strictly above index `int(0.01 * 220) = 2`). The test FAR it produced, 2.0 % (10/500, 95 % CI [1.1, 3.6 %]), is consistent with that noise. Base models use all 1,100 train impostors (11 above the threshold).
+- **Calibration of the `-at` threshold.** It is set on the held-out every-5th train pairs: 220 impostor pairs, so "1 % FAR" means "2 impostors above the threshold" (`threshold_at_far` keeps scores strictly above index `int(0.01 * 220) = 2`). The test FAR it produced, 2.0 % (10/500, 95 % CI [1.1, 3.6 %]), is consistent with that noise. A bootstrap of the calibration pairs puts its test operating point anywhere in TAR 78-90 % / FAR 1.4-6 % (`results/baseline_facenet-vggface2-at.json`, key `bootstrap_95`), against 99.0-99.2 % / 1.0-2.4 % for the undefended model. Base models use all 1,100 train impostors (11 above the threshold). Attack success rates depend on the threshold too, so the AT attack cells carry this calibration uncertainty on top of their Wilson intervals; the matched-TAR comparison (`operating_points.py`) avoids it.
 - **Preprocessing.** Fixed 128 x 128 crop, no alignment (see the shortcut in `common.py`). eps is measured on that crop; each model resizes it (160 x 160 FaceNet, 112 x 112 ArcFace), so the perturbation the network sees is the bilinear resample of an eps-bounded one.
 - **Overlap with pre-training data.** Not checked: LFW test identities may appear in VGGFace2, CASIA-WebFace or WebFace600K. This affects clean accuracy more than the attack comparisons, which share the same pairs.
 - **One dataset.** LFW only, at 1 % FAR. Operational face verification is evaluated at much lower FAR (e.g. 0.1 % or below), which LFW's 500 test impostor pairs cannot resolve.
@@ -307,7 +316,7 @@ Minimal version:
 - [x] One defense (JPEG re-encoding at quality 75 / 30 / 10), clean accuracy cost
 - [x] Adaptive attack against that defense (BPDA, Athalye et al. 2018)
 - [x] Adversarial fine-tuning (Madry et al. 2017) on 1,760 fixed pairs: robust or accurate, not both
-- [x] Adversarial fine-tuning on 4,912 identity-labelled photos: survives the adaptive attack, costs 16.6 points of TAR
+- [x] Adversarial fine-tuning on 4,912 identity-labelled photos: survives the adaptive attack, costs 16.6 points of TAR at its own threshold (22.2 at an equal 1 % test FAR)
 - [ ] Larger training set (e.g. CASIA-WebFace) to cut the clean-accuracy cost
 - [ ] Technical report
 
