@@ -81,6 +81,12 @@ python report.py results/pairs/attack_facenet-vggface2_to_facenet-casia.csv resu
 # 9. the same headline runs on other pair samples -> results/attack_..._seed<s>.csv (ArcFace runs with --eps 0,8,16)
 python attack.py --seed 1
 python attack.py --seed 1 --surrogates facenet-vggface2 --target arcface-r50 --eps 0,8,16 --momentum 1 --di 0.5
+
+# 10. robustness dial without retraining: weights pct % of the way to the AT model (pct = 25, 50, 75, 90)
+python baseline.py --model facenet-vggface2-at75
+python attack.py --surrogates facenet-vggface2-at75 --target facenet-vggface2-at75
+python attack.py --surrogates facenet-vggface2-at75 --target facenet-vggface2-at75 --steps 100 --eps 0,4,8,16
+python attack.py --surrogates facenet-vggface2 --target facenet-vggface2-at75
 ```
 
 Each attack run writes `results/attack_<surrogates>_to_<target>[_pgd<steps>][_mi<m>][_di<p>][_first|_seed<s>].csv` (one row per mode and eps) and `results/pairs/<same name>.csv` (one row per attacked pair), and prints a markdown table. The attacked pairs are a seeded random sample (`--seed`, default 0) of the test pairs the target decides correctly; `--sample first` takes the first n in LFW file order instead, which is how the results before this change were made (see *Threats to validity*). Runs made before per-pair output existed have no `results/pairs/` file.
@@ -266,6 +272,31 @@ Cross-check on all 1,000 test pairs for the undefended model (`results/scores_fa
 - **The clean cost is larger than the 1 %-FAR table shows.** The fine-tuned model's ROC is worse everywhere it was measured: to accept 95 % of genuine pairs it must accept 12 % of impostors (undefended: 0 %), and its robustness falls as the threshold is lowered (adversarial FAR at 8/255: 25 % → 63 % → 74 %). There is no threshold at which it is both accurate and robust. That is the trade-off to report, not a single TAR at one FAR.
 - **Dodging stays broken at every operating point:** at 8/255 at most 4 % of genuine pairs survive at the calibrated threshold. Adversarial training here protects the access-control direction (impersonation), not the evasion one.
 
+### A robustness dial without retraining: weight interpolation
+
+The fine-tuned model is one point: robust, but 22 TAR points below the original at equal FAR. WiSE-FT (Wortsman et al. 2022) interpolates the weights of a model and its fine-tuned version to trade between the two. Here `facenet-vggface2-at<pct>` loads every float tensor `pct` % of the way from `facenet-vggface2` to `facenet-vggface2-at` (exact at 0 and 100, checked in the tests). Each point gets its own threshold from the same held-out calibration as `-at` and the same white-box PGD-20 evaluation on the same random pair sample. No training. (Idea and first run: arena solution a010, on the old pair order; re-run here on the random sample, with an extra 90 % point and the masking checks.)
+
+| Weights (% of the way to AT) | TAR at own threshold | TAR at equal 1 % test FAR | AUC | Imp. 2/255 | 4/255 | 8/255 | 16/255 | Dodg. 4/255 | 8/255 |
+|---|---|---|---|---|---|---|---|---|---|
+| 0 % (`facenet-vggface2`) | 99.2 % | 99.2 % | 0.9985 | 84.5 % | 100 % | 100 % | 100 % | 100 % | 100 % |
+| 25 % | 98.8 % | 98.2 % | 0.9984 | 47.5 % | 95.0 % | 100 % | 100 % | 96.5 % | 100 % |
+| 50 % | 96.2 % | 95.2 % | 0.9972 | 12.5 % | 48.0 % | 94.5 % | 100 % | 82.5 % | 99.5 % |
+| **75 %** | 92.6 % | **90.0 %** | 0.9929 | 6.0 % | 21.0 % | **61.5 %** | 93.5 % | 53.0 % | 96.0 % |
+| 90 % | 88.4 % | 82.4 % | 0.9875 | 4.5 % | 13.0 % | 39.5 % | 82.5 % | 46.5 % | 89.5 % |
+| 100 % (`facenet-vggface2-at`) | 82.6 % | 77.0 % | 0.9823 | 4.5 % | 9.5 % | 27.0 % | 71.5 % | 50.5 % | 89.0 % |
+| JPEG 10, adaptive (BPDA), for comparison | 93.2 % | **89.6 %** | 0.9960 | 8.5 % | 30.0 % | **88.5 %** | 99.5 % | 71.0 % | 99.0 % |
+
+n = 200 per attack cell (95 % Wilson intervals: `python report.py`). Random noise flips at most 1.5 % of decisions in every new cell. Files: `results/baseline_facenet-vggface2-at{25,50,75,90}.json`, `results/attack_facenet-vggface2-at{25,50,75,90}_to_*.csv` and their `pairs/` files.
+
+**Masking checks on the 75 % point:** PGD-100 adds at most 1.5 points up to 8/255 (impersonation at 8/255: 61.5 -> 63.0 %, p = 0.25) and 4 points at 16/255 (93.5 -> 97.5 %, p = 0.008), the same pattern as the 100 % model. Transfer from the original model reaches at most 8.5 % impersonation and 22.5 % dodging, far below white-box.
+
+**Reading:**
+- **At equal clean cost, the 75 % point beats JPEG 10 against an attacker who knows each defense.** Both keep about 90 % TAR at 1 % test FAR (90.0 % and 89.6 %). On the 196 impostor pairs both attacked, impersonation at 8/255 is 61.2 % against 88.3 % (57 pairs broken only by BPDA against JPEG, 4 only by PGD against the dial; McNemar p = 5e-13), and at 4/255 20.4 % against 28.6 % (p = 0.023). Dodging at 4/255: 51.0 % against 69.8 % (p = 7e-6). At their own thresholds the comparison favours JPEG, which accepts fewer impostors on clean pairs (FAR 1.2 % against 2.6 %).
+- **The win is smaller than first reported.** a010's run on the alphabetical pairs had 50.5 % at 8/255 for the 75 % point; on the random sample it is 61.5 %. The conclusion holds, the margin shrinks.
+- **Small-budget robustness is cheap, large-budget robustness is not.** Halfway (50 %) costs 4 TAR points at equal FAR and cuts impersonation at 2/255 from 84.5 % to 12.5 %, but at 8/255 it still lets 94.5 % through. The last quarter of the way (75 -> 100 %) costs 13 TAR points and halves impersonation at 8/255 (61.5 -> 27.0 %). The curve is not linear in the weights, so a deployment can pick its point on a calibration set instead of retraining.
+- **Dodging robustness saturates early:** from 75 % on, dodging at 4/255 stays near 50 % while impersonation keeps falling. The fine-tuning protects the access-control direction much more than the evasion one, at every point of the dial.
+- **Limits:** one AT model, one pair sample per point, and each point's own 220-impostor calibration (the bootstrap TAR range of the 75 % point is 83-96 %).
+
 ### Stability across pair samples
 
 Every table above attacks one random sample of 200 pairs (seed 0). To see how much a different sample moves a cell, the headline runs were repeated with `--seed 1` and `--seed 2`: white-box vggface2; transfer to casia (PGD, MI + DI); transfer to ArcFace (PGD, MI + DI, budgets 8 and 16 only); JPEG 10 naive and BPDA; the fine-tuned model white-box. Same models, steps and PGD random start; only the pairs change. Files: `results/attack_*_seed1.csv`, `*_seed2.csv`, with per-pair files.
@@ -317,6 +348,7 @@ Minimal version:
 - [x] Adaptive attack against that defense (BPDA, Athalye et al. 2018)
 - [x] Adversarial fine-tuning (Madry et al. 2017) on 1,760 fixed pairs: robust or accurate, not both
 - [x] Adversarial fine-tuning on 4,912 identity-labelled photos: survives the adaptive attack, costs 16.6 points of TAR at its own threshold (22.2 at an equal 1 % test FAR)
+- [x] Robustness dial without retraining (WiSE-FT weight interpolation): at equal clean cost it beats JPEG 10 + BPDA
 - [ ] Larger training set (e.g. CASIA-WebFace) to cut the clean-accuracy cost
 - [ ] Technical report
 
@@ -340,4 +372,5 @@ Background: [docs/state-of-the-art.md](docs/state-of-the-art.md).
 - Xie et al. *Improving Transferability of Adversarial Examples with Input Diversity.* CVPR 2019, [arXiv:1803.06978](https://arxiv.org/abs/1803.06978) (DI).
 - Wilson. *Probable Inference, the Law of Succession, and Statistical Inference.* JASA 22(158), 1927 (score interval).
 - Brown, Cai, DasGupta. *Interval Estimation for a Binomial Proportion.* Statistical Science 16(2), 2001 (why Wilson, not the normal approximation).
+- Wortsman et al. *Robust Fine-Tuning of Zero-Shot Models.* CVPR 2022, [arXiv:2109.01903](https://arxiv.org/abs/2109.01903) (WiSE-FT, weight interpolation).
 - McNemar. *Note on the Sampling Error of the Difference between Correlated Proportions or Percentages.* Psychometrika 12(2), 1947 (paired test).
