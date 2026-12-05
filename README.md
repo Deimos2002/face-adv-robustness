@@ -352,14 +352,14 @@ Minimal version:
 - [x] Adversarial fine-tuning on 4,912 identity-labelled photos: survives the adaptive attack, costs 16.6 points of TAR at its own threshold (22.2 at an equal 1 % test FAR)
 - [x] Robustness dial without retraining (WiSE-FT weight interpolation): at equal clean cost it beats JPEG 10 + BPDA
 - [ ] Larger training set (e.g. CASIA-WebFace) to cut the clean-accuracy cost
-- [ ] Technical report
+- [x] Technical report ([docs/report.md](docs/report.md))
 
 Full version:
 - [ ] Face morphing attack and a simple morphing attack detector
 - [ ] Adversarial eyeglasses patch (Sharif et al. 2016)
 - [ ] Prompt injection hidden in an ID document image, against a VLM-based KYC check
 
-Background: [docs/state-of-the-art.md](docs/state-of-the-art.md).
+Technical report (the argument and headline numbers in paper form): [docs/report.md](docs/report.md). Background: [docs/state-of-the-art.md](docs/state-of-the-art.md).
 
 ## References
 
