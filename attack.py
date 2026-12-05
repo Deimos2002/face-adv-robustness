@@ -15,7 +15,7 @@ from pathlib import Path
 import torch
 
 from common import DEVICE, embed, load_model, load_pairs, similarity, threshold_for
-from pgd import ensemble, pgd
+from pgd import ensemble, pgd, square
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--surrogates", default="facenet-vggface2", help="comma-separated differentiable models (facenet-*)")
@@ -29,6 +29,8 @@ parser.add_argument("--di", type=float, default=0.0, help="input-diversity proba
 parser.add_argument("--sample", choices=["random", "first"], default="random",
                     help="attack a seeded random sample of the eligible pairs, or the first n in LFW file order (sorted by name)")
 parser.add_argument("--seed", type=int, default=0, help="seed of the random pair sample")
+parser.add_argument("--square", type=int, default=0,
+                    help="instead of PGD, the gradient-free Square attack with this many queries to the surrogate (masking check)")
 parser.add_argument("--quantize", action="store_true",
                     help="round adversarial images to the 8-bit grid, as a saved PNG would (needs whole-number eps)")
 parser.add_argument("--pgd-seed", type=int, default=0, help="seed of PGD's random start (and DI's draws); pairs unchanged")
@@ -69,11 +71,10 @@ for mode, (mask, sign) in modes.items():
         return s <= thr if sign < 0 else s > thr
 
     for eps in (float(e) for e in args.eps.split(",")):
-        x_adv = torch.cat([
-            pgd(surrogate, a[idx[i:i + args.batch]].to(DEVICE), ref_surrogate[i:i + args.batch].to(DEVICE), eps / 255, args.steps, sign,
-                args.momentum, args.di).cpu()
-            for i in range(0, len(idx), args.batch)
-        ])
+        attack = (lambda x, r: square(surrogate, x, r, eps / 255, args.square, sign)) if args.square else (
+            lambda x, r: pgd(surrogate, x, r, eps / 255, args.steps, sign, args.momentum, args.di))
+        x_adv = torch.cat([attack(a[idx[i:i + args.batch]].to(DEVICE), ref_surrogate[i:i + args.batch].to(DEVICE)).cpu()
+                           for i in range(0, len(idx), args.batch)])
         if args.quantize:
             x_adv = (x_adv * 255).round() / 255
             assert ((x_adv - a[idx]).abs() <= eps / 255 + 1e-6).all(), "rounding left the eps ball"
@@ -88,7 +89,7 @@ for mode, (mask, sign) in modes.items():
         print(rows[-1])
 
 Path("results/pairs").mkdir(parents=True, exist_ok=True)
-suffix = ("" if args.steps == 20 else f"_pgd{args.steps}") + (f"_mi{args.momentum:g}" if args.momentum else "") + (
+suffix = (f"_square{args.square}" if args.square else "" if args.steps == 20 else f"_pgd{args.steps}") + (f"_mi{args.momentum:g}" if args.momentum else "") + (
     f"_di{args.di:g}" if args.di else "") + ("_first" if args.sample == "first" else f"_seed{args.seed}" if args.seed else "") + (
     f"_pgdseed{args.pgd_seed}" if args.pgd_seed else "") + ("_q8" if args.quantize else "")
 name = f"attack_{'+'.join(surrogate_names)}_to_{args.target}{suffix}.csv"

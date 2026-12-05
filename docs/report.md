@@ -24,7 +24,7 @@ The answers in the literature are mostly known for image classifiers (Madry et a
 - A demonstration of the obfuscated-gradient failure of JPEG re-encoding on face verification, and a defense (adversarial fine-tuning) that survives the adaptive attack, with its clean cost measured at equal FAR and with calibration uncertainty.
 - A matched-operating-point analysis that separates real robustness from a stricter threshold.
 - A weight-interpolation robustness dial that dominates JPEG at equal clean cost, and whose middle point is the best plain-PGD transfer surrogate.
-- An evaluation protocol whose own robustness is checked: random pair samples, three pair seeds, three PGD seeds, PGD-100/200 and transfer masking checks, and a calibration bootstrap.
+- An evaluation protocol whose own robustness is checked: random pair samples, three pair seeds, three PGD seeds, PGD-100/200, Square-attack and transfer masking checks, and a calibration bootstrap.
 
 ## 2. Setup
 
@@ -125,7 +125,7 @@ Mild JPEG is nearly free on clean data and is not a defense. JPEG 10 looks like 
 
 White-box PGD is already the adaptive attack here, since nothing is hidden. Impersonation success at 2 / 4 / 8 / 16 /255 is 4.5 / 9.5 / **27.0 %** [21.3, 33.5] / 71.5 %, against 84.5 / 100 / 100 / 100 % undefended. Dodging is defended much less: 89.0 % at 8/255.
 
-**Masking checks** (Athalye et al. 2018; Carlini et al. 2019): transfer from the original model reaches at most 5 % impersonation, far below white-box; PGD-100 adds at most 1.5 points up to 8/255. At 16/255 it adds 5.5 points (71.5 -> 77.0 %, 11 pairs gained, 0 lost, p = 0.001), so PGD-20 has not fully converged at that budget and the PGD-20 16/255 cell is a lower bound. PGD-200 gives exactly the PGD-100 rates (77.0 % at 16/255), so the attack has converged there. An attack that kept improving with more steps is the opposite of masking.
+**Masking checks** (Athalye et al. 2018; Carlini et al. 2019): transfer from the original model reaches at most 5 % impersonation, far below white-box; PGD-100 adds at most 1.5 points up to 8/255. At 16/255 it adds 5.5 points (71.5 -> 77.0 %, 11 pairs gained, 0 lost, p = 0.001), so PGD-20 has not fully converged at that budget and the PGD-20 16/255 cell is a lower bound. PGD-200 gives exactly the PGD-100 rates (77.0 % at 16/255), so the attack has converged there. An attack that kept improving with more steps is the opposite of masking. A gradient-free Square attack with 5,000 queries (Andriushchenko et al. 2020) stays below PGD-20 in every cell on both the fine-tuned model and the 75 % dial point, and breaks no pair that PGD-20 missed; masked gradients would show the opposite.
 
 ### 4.3 The clean cost, measured honestly
 
@@ -218,10 +218,11 @@ A crafted change of 4/255 per pixel controls an undefended FaceNet completely. A
 
 ## Reproducibility
 
-Every number above is in a CSV or JSON under `results/`, written by the scripts in this repository; the README's *Run* section lists the commands (steps 1-11); `python figures.py` redraws the figures. Hardware: one RTX 4060 laptop GPU, 32 GB RAM; ArcFace runs on CPU. A FaceNet attack run takes 1-3 minutes, an ArcFace run 5-8 minutes. `pytest` runs the unit tests (19). `python report.py` prints every rate with its Wilson interval; `python report.py A.csv B.csv` runs the paired test between two per-pair files.
+Every number above is in a CSV or JSON under `results/`, written by the scripts in this repository; the README's *Run* section lists the commands (steps 1-11); `python figures.py` redraws the figures. Hardware: one RTX 4060 laptop GPU, 32 GB RAM; ArcFace runs on CPU. A FaceNet attack run takes 1-3 minutes, an ArcFace run 5-8 minutes. `pytest` runs the unit tests (21). `python report.py` prints every rate with its Wilson interval; `python report.py A.csv B.csv` runs the paired test between two per-pair files.
 
 ## References
 
+- Andriushchenko, Croce, Flammarion, Hein. *Square Attack: a query-efficient black-box adversarial attack via random search.* ECCV 2020.
 - Athalye, Carlini, Wagner. *Obfuscated Gradients Give a False Sense of Security.* ICML 2018.
 - Brown, Cai, DasGupta. *Interval Estimation for a Binomial Proportion.* Statistical Science 16(2), 2001.
 - Carlini et al. *On Evaluating Adversarial Robustness.* arXiv:1902.06705, 2019.

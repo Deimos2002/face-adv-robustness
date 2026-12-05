@@ -51,3 +51,31 @@ def pgd(model, x, ref_emb, eps, steps=20, sign=-1, momentum=0.0, diversity=0.0):
         x_adv = x_adv.detach() + sign * alpha * grad.sign()
         x_adv = (x + (x_adv - x).clamp(-eps, eps)).clamp(0, 1)
     return x_adv.detach()
+
+
+@torch.no_grad()
+def square(model, x, ref_emb, eps, queries=1000, sign=-1, p_init=0.05):
+    """L-inf Square attack (Andriushchenko et al., ECCV 2020): random search with no gradients, one model query per step.
+
+    A masking check: if this beats PGD on the same model, PGD's gradients were misleading. It maximises sign * cosine
+    similarity to ref_emb, like pgd(); each step redraws one random square window per image to +-eps per channel and
+    keeps it only where the objective improves. The window shrinks on the paper's schedule (rescaled to `queries`).
+    """
+    if eps == 0:
+        return x.clone()
+    n, c, h, w = x.shape
+    score = lambda z: sign * (model(z) * ref_emb).sum(1)
+    x_best = (x + eps * torch.randint(0, 2, (n, c, 1, w), device=x.device).mul(2).sub(1)).clamp(0, 1)  # vertical stripes
+    best = score(x_best)
+    for i in range(queries):
+        it = int(i / queries * 10000)  # the paper's schedule is written for 10,000 queries
+        p = p_init / 2 ** sum(it > t for t in (10, 50, 200, 500, 1000, 2000, 4000, 6000, 8000))
+        s = max(round((p * h * w) ** 0.5), 1)
+        top, left = torch.randint(0, h - s + 1, ()).item(), torch.randint(0, w - s + 1, ()).item()
+        delta = x_best - x
+        delta[:, :, top:top + s, left:left + s] = eps * torch.randint(0, 2, (n, c, 1, 1), device=x.device).mul(2).sub(1)
+        cand = (x + delta).clamp(0, 1)
+        new = score(cand)
+        better = new > best
+        x_best[better], best[better] = cand[better], new[better]
+    return x_best
