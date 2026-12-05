@@ -5,7 +5,7 @@ import torch.nn.functional as F
 
 from common import JpegDefense, mix_weights, sample_pairs
 from metrics import mcnemar_p, rates, threshold_at_far, threshold_at_tar, wilson
-from pgd import diverse, ensemble, pgd, square
+from pgd import diverse, ensemble, glasses_mask, pgd, square
 
 
 def test_sample_pairs_gives_half_genuine_half_impostor():
@@ -140,3 +140,17 @@ def test_square_stays_in_budget_and_moves_similarity_the_right_way(sign):
     assert adv.min() >= 0 and adv.max() <= 1
     clean_sim, adv_sim = (model(x) * ref).sum(1), (model(adv) * ref).sum(1)
     assert ((adv_sim - clean_sim) * sign > 0).all()
+
+
+def test_masked_pgd_changes_only_the_mask():
+    torch.manual_seed(0)
+    net = torch.nn.Sequential(torch.nn.Conv2d(3, 8, 3), torch.nn.Flatten(), torch.nn.Linear(8 * 30 * 30, 16))
+    model = lambda x: F.normalize(net(x), dim=1)
+    x, y = torch.rand(2, 4, 3, 32, 32)
+    mask = glasses_mask(32, 32)
+    assert 0 < mask.mean() < 0.2
+
+    adv = pgd(model, x, model(y).detach(), 1.0, steps=10, sign=+1, mask=mask)
+
+    assert ((adv - x) * (1 - mask)).abs().max() == 0
+    assert ((adv - x) * mask).abs().max() > 0.1

@@ -104,6 +104,19 @@ One surrogate with boosters beats two surrogates without them: clearly for dodgi
 
 *Figure 1. Impersonation success on ArcFace (black box) against the L-inf budget, same 200 pairs per point. Boosted and dial-surrogate runs were made at 8 and 16/255 only (CPU-bound target); the dial surrogates are in section 4.6.*
 
+### 3.4 An eyeglasses patch
+
+A digital version of the eyeglasses attack of Sharif et al. (2016): PGD-100 restricted to a fixed eyeglass-frame mask covering 6.5 % of the crop, with any colour allowed inside it.
+
+| Glasses frame, PGD-100 | Imp. 16/255 | 32/255 | 64/255 | any colour (255) | Dodg. 16/255 | 32/255 | 64/255 | 255 |
+|---|---|---|---|---|---|---|---|---|
+| vggface2 -> vggface2 (white-box) | 43.0 % | 76.0 % | 88.0 % | **94.5 %** | 55.5 % | 92.0 % | 98.5 % | 100 % |
+| vggface2-at -> vggface2-at (white-box) | 5.5 % | 11.0 % | 27.0 % | **49.5 %** | 25.5 % | 64.0 % | 93.0 % | 100 % |
+| vggface2 -> casia (transfer) | 3.5 % | 7.5 % | 7.5 % | 3.0 % | 14.0 % | 29.0 % | 42.5 % | 57.5 % |
+| vggface2 -> arcface (transfer) | - | - | 0.5 % | 0 % | - | - | 0.5 % | 0.5 % |
+
+A frame alone controls the undefended model (94.5 % impersonation). The L-inf fine-tuned model resists it partly (49.5 %) without ever seeing a patch in training, but a random full-contrast frame alone rejects 60.5 % of its genuine pairs. The patch does not transfer: at most 7.5 % impersonation on casia and nothing on ArcFace. So against the black-box target, the L-inf perturbation with boosters is the much stronger threat; the patch matters when the attacker has the model.
+
 ## 4. Defenses
 
 ### 4.1 JPEG re-encoding, and the adaptive attack
@@ -182,10 +195,17 @@ A slightly robust model can be a better transfer surrogate than a standard one (
 |---|---|---|---|---|
 | 0 % | 12.0 % | 23.0 % | 8.5 % | 18.0 % |
 | 25 % | 17.5 % | 27.5 % | 17.0 % | 48.0 % |
+| 40 % | 19.0 % | 32.0 % | 18.5 % | 57.5 % |
 | **50 %** | 17.0 % | **32.0 %** (p = 0.0009) | 15.0 % | **68.5 %** (p = 2e-29) |
+| 60 % | 15.0 % | 32.0 % | 14.5 % | 65.5 % |
+| 75 % | 11.0 % | 24.0 % | 7.5 % | 52.0 % |
 | 100 % | 6.0 % | 13.5 % | 4.0 % | 28.0 % |
 
-Transfer peaks halfway. The 50 % surrogate, with no booster, matches MI + DI from the original model on dodging (68.5 against 62.0 % at 16/255, p = 0.079) and comes close on impersonation (32.0 against 36.0 %, p = 0.18). The fully robust model transfers worse than the original for impersonation. The dodging gain repeats on pair seeds 1 and 2 (65.0 and 63.5 % against 23.0 and 20.5 %, p <= 2e-24), and the impersonation gain at 16/255 too (p = 0.0023 and 4e-5). Combined with MI + DI in the two-surrogate ensemble (50 % point + casia), it gives the strongest transfer attack in this study: 62.0 % impersonation and 85.0 % dodging on ArcFace at 16/255, against 50.0 and 76.5 % with the original model in the ensemble (p = 0.0002 and 0.0033); at 8/255 it gains nothing. Over three pair samples the impersonation gain at 16/255 is +12.0, +4.5 and +11.5 points (p = 0.0002, 0.15, 0.0002), and the attack reaches 56-64 % impersonation and 81-85 % dodging; at 8/255 it loses a little dodging on every sample. The same weight average that a defender uses to buy robustness cheaply gives an attacker a better surrogate for free.
+![Transfer to ArcFace along the dial](figures/dial_surrogate.svg)
+
+*Figure 3. Plain PGD at 16/255 from each dial point to ArcFace, same 200 pairs per point.*
+
+Transfer peaks halfway, in an inverted U (figure 3). The 50 % surrogate, with no booster, matches MI + DI from the original model on dodging (68.5 against 62.0 % at 16/255, p = 0.079) and comes close on impersonation (32.0 against 36.0 %, p = 0.18). The fully robust model transfers worse than the original for impersonation. The dodging gain repeats on pair seeds 1 and 2 (65.0 and 63.5 % against 23.0 and 20.5 %, p <= 2e-24), and the impersonation gain at 16/255 too (p = 0.0023 and 4e-5). Combined with MI + DI in the two-surrogate ensemble (50 % point + casia), it gives the strongest transfer attack in this study: 62.0 % impersonation and 85.0 % dodging on ArcFace at 16/255, against 50.0 and 76.5 % with the original model in the ensemble (p = 0.0002 and 0.0033); at 8/255 it gains nothing. Over three pair samples the impersonation gain at 16/255 is +12.0, +4.5 and +11.5 points (p = 0.0002, 0.15, 0.0002), and the attack reaches 56-64 % impersonation and 81-85 % dodging; at 8/255 it loses a little dodging on every sample. The same weight average that a defender uses to buy robustness cheaply gives an attacker a better surrogate for free.
 
 ## 5. How robust is the evaluation itself?
 
@@ -214,11 +234,11 @@ Transfer attacks on face recognition beyond MI and DI include Sibling-Attack (Li
 
 A crafted change of 4/255 per pixel controls an undefended FaceNet completely. Against an unseen architecture, plain PGD transfers weakly, but standard boosters raise impersonation transfer to ArcFace to over a third of pairs and dodging to nearly two thirds; with a second surrogate, half of all impostor pairs get through at 16/255, so architecture diversity is not a defense against a competent attacker. A half-robust surrogate, made by the same weight averaging, transfers better than either end of the dial. JPEG re-encoding protects only against attackers who ignore it. Adversarial fine-tuning gives real robustness against impersonation from 4/255, at a clean cost of 22 TAR points at equal FAR with this little training data, and a weight-interpolation dial lets a deployment buy part of that robustness for a fraction of the cost, more cheaply than JPEG.
 
-**Next steps:** adversarial training on a large identity-labelled set (e.g. CASIA-WebFace) to cut the clean cost; aligned faces and a second black-box target; a physical (eyeglasses-patch) attack; face morphing with a detector.
+**Next steps:** adversarial training on a large identity-labelled set (e.g. CASIA-WebFace) to cut the clean cost; aligned faces and a second black-box target; a printable eyeglasses patch (the digital one is in section 3.4) and transfer methods for patches; face morphing with a detector.
 
 ## Reproducibility
 
-Every number above is in a CSV or JSON under `results/`, written by the scripts in this repository; the README's *Run* section lists the commands (steps 1-11); `python figures.py` redraws the figures. Hardware: one RTX 4060 laptop GPU, 32 GB RAM; ArcFace runs on CPU. A FaceNet attack run takes 1-3 minutes, an ArcFace run 5-8 minutes. `pytest` runs the unit tests (21). `python report.py` prints every rate with its Wilson interval; `python report.py A.csv B.csv` runs the paired test between two per-pair files.
+Every number above is in a CSV or JSON under `results/`, written by the scripts in this repository; the README's *Run* section lists the commands (steps 1-11); `python figures.py` redraws the figures. Hardware: one RTX 4060 laptop GPU, 32 GB RAM; ArcFace runs on CPU. A FaceNet attack run takes 1-3 minutes, an ArcFace run 5-8 minutes. `pytest` runs the unit tests (22). `python report.py` prints every rate with its Wilson interval; `python report.py A.csv B.csv` runs the paired test between two per-pair files.
 
 ## References
 

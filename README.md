@@ -92,9 +92,12 @@ python attack.py --surrogates facenet-vggface2-at75 --target facenet-vggface2-at
 python attack.py --surrogates facenet-vggface2-at75 --target facenet-vggface2-at75 --steps 100 --eps 0,4,8,16
 python attack.py --surrogates facenet-vggface2 --target facenet-vggface2-at75
 # ... and each dial point as a transfer surrogate against ArcFace (pct = 25, 50, 100 = "-at")
-python attack.py --surrogates facenet-vggface2-at50 --target arcface-r50 --eps 0,8,16
+python attack.py --surrogates facenet-vggface2-at50 --target arcface-r50 --eps 0,8,16   # also at25, at40, at60, at75, at
 python attack.py --surrogates facenet-vggface2-at50,facenet-casia --target arcface-r50 --eps 0,8,16 --momentum 1 --di 0.5
 
+# ... eyeglasses patch: perturb only a glasses-frame mask, eps up to 255 inside it
+python attack.py --patch glasses --steps 100 --eps 0,16,32,64,255
+python attack.py --patch glasses --steps 100 --eps 0,64,255 --target arcface-r50
 # ... masking check without gradients: Square attack, 5,000 queries
 python attack.py --square 5000 --surrogates facenet-vggface2-at --target facenet-vggface2-at --eps 0,4,8
 # ... any attack with --quantize rounds the adversarial images to 8 bits (suffix _q8), e.g.
@@ -192,6 +195,25 @@ Random-noise control for the MI + DI, DI and ensemble MI + DI runs: 0 %.
 - **Boosters and a second surrogate add up.** MI + DI on the two-surrogate ensemble reaches **50.0 % impersonation and 76.5 % dodging at 16/255**, against 36.0 and 62.0 % for one surrogate (p <= 8e-6) and 29.5 and 33.0 % for the ensemble without boosters. Half of all impostor pairs now pass on a model the attacker never queried, with two public FaceNets and two standard tricks.
 - **The pair sample mattered most here.** On the earlier alphabetical sample, plain PGD to ArcFace reached only 12.5 % impersonation at 16/255 and MI + DI looked like a 2.5x gain; on the random sample PGD reaches 23.0 % and the gain is 1.6x. Both samples are 200 pairs from the same 500, so neither is wrong. The gap shows how much one 200-pair sample can move a cell, and why the headline cells still need more seeds.
 - The paired test matters. The MI + DI interval at 4/255 ([25.0, 37.7]) overlaps PGD's ([18.2, 29.8]), but 16 pairs flip only under MI + DI against 1 only under PGD (p = 0.0003). Comparing intervals alone would have called this a tie.
+
+### Eyeglasses patch (digital)
+
+Sharif et al. (2016) fooled face recognition with printed eyeglass frames. Here the digital version: `attack.py --patch glasses` lets PGD change only the pixels of a fixed eyeglass-frame mask (two elliptical rims, a bridge and temples; 6.5 % of the 128 x 128 crop, placed on the mean test face's eyes), with an L-inf budget inside the frame of 16-255 levels (255 = any colour). PGD-100, same pairs as before. No printability or smoothness terms, so this is an upper bound on what a printed frame does. The random-noise control puts random +-eps colours in the same frame.
+
+| Glasses frame, PGD-100 | Imp. 16/255 | 32/255 | 64/255 | any colour (255) | Dodg. 16/255 | 32/255 | 64/255 | 255 |
+|---|---|---|---|---|---|---|---|---|
+| vggface2 -> vggface2 (white-box) | 43.0 % | 76.0 % | 88.0 % | **94.5 %** | 55.5 % | 92.0 % | 98.5 % | 100 % |
+| vggface2-at -> vggface2-at (white-box) | 5.5 % | 11.0 % | 27.0 % | **49.5 %** | 25.5 % | 64.0 % | 93.0 % | 100 % |
+| vggface2 -> casia (transfer) | 3.5 % | 7.5 % | 7.5 % | 3.0 % | 14.0 % | 29.0 % | 42.5 % | 57.5 % |
+| vggface2 -> arcface (transfer) | | | 0.5 % | 0 % | | | 0.5 % | 0.5 % |
+
+![Clean probe, probe with the adversarial frame, and the enrolled impostor reference](docs/figures/glasses_example.png)
+
+**Reading:**
+- **A frame is enough against an undefended model.** With any colour allowed, 94.5 % of impostor pairs are accepted and every genuine pair is rejected; at 32/255 inside the frame, 76 % of impersonations succeed.
+- **L-inf adversarial training helps against the patch, partly.** The AT model was never trained on patches, yet the unbounded frame breaks only 49.5 % of its impostor pairs (against 94.5 %). But it is fragile to occlusion: a *random* full-contrast frame alone rejects 60.5 % of its genuine pairs (undefended: 3.5 %).
+- **The patch does not transfer.** From vggface2 it reaches at most 7.5 % impersonation on casia and nothing on ArcFace (at most 0.5 %, the noise level). Dodging on casia (57.5 % at 255) is partly occlusion: random frames alone reach 20 %. A patch attacker needs the target model, or a transfer method this study did not try.
+- **Limits:** one fixed frame position for unaligned crops (so the frame is sometimes off the eyes), digital only, one seed.
 
 ### Defense: JPEG re-encoding, and an adaptive attack against it
 
@@ -340,12 +362,17 @@ A slightly robust surrogate can transfer better than a standard one (arena solut
 |---|---|---|---|---|
 | 0 % (`facenet-vggface2`) | 12.0 % | 23.0 % | 8.5 % | 18.0 % |
 | 25 % | 17.5 %, p = 0.0034 | 27.5 %, p = 0.093 | 17.0 %, p = 8e-5 | 48.0 %, p = 3e-17 |
+| 40 % | 19.0 % | 32.0 %, p = 0.0003 | 18.5 % | 57.5 %, p = 7e-23 |
 | **50 %** | 17.0 %, p = 0.013 | **32.0 %**, p = 0.0009 | 15.0 %, p = 0.0023 | **68.5 %**, p = 2e-29 |
+| 60 % | 15.0 % | 32.0 %, p = 0.0039 | 14.5 % | 65.5 %, p = 2e-26 |
+| 75 % | 11.0 % | 24.0 %, p = 0.86 | 7.5 % | 52.0 %, p = 7e-18 |
 | 100 % (`facenet-vggface2-at`) | 6.0 %, p = 0.0042 | 13.5 %, p = 0.0026 | 4.0 %, p = 0.035 | 28.0 %, p = 0.0055 |
 
 p: exact McNemar against the 0 % row, same pairs. Random noise: at most 0.5 %.
 
-- **Transfer peaks halfway.** The 50 % surrogate lifts dodging at 16/255 from 18.0 to 68.5 % (102 pairs flipped only by it, 1 only by the original) and impersonation from 23.0 to 32.0 %. The fully robust model transfers worse than the original for impersonation (13.5 %): its gradients are smoother, but it no longer computes the same features as ArcFace.
+![Transfer to ArcFace along the dial](docs/figures/dial_surrogate.svg)
+
+- **Transfer peaks halfway, as an inverted U.** Dodging at 16/255 climbs from 18.0 % (0 %) through 48.0 and 57.5 % to 68.5 % (50 %), then falls through 65.5 and 52.0 % to 28.0 % (100 %); impersonation plateaus at 32.0 % from 40 to 60 %. The 50 % surrogate lifts dodging at 16/255 from 18.0 to 68.5 % (102 pairs flipped only by it, 1 only by the original) and impersonation from 23.0 to 32.0 %. The fully robust model transfers worse than the original for impersonation (13.5 %): its gradients are smoother, but it no longer computes the same features as ArcFace.
 - **No booster needed.** Plain PGD from the 50 % surrogate matches MI + DI from the original on dodging at 16/255 (68.5 against 62.0 %, p = 0.079) and on impersonation at 16/255 (32.0 against 36.0 %, p = 0.18). It costs nothing at attack time; the attacker only needs a robust fine-tune and a weight average.
 - **It holds on other pair samples.** On pair seeds 1 and 2 the 50 % surrogate against plain PGD from the original: dodging at 16/255 65.0 against 23.0 % and 63.5 against 20.5 % (p <= 2e-24), impersonation at 16/255 27.0 against 18.5 % and 32.0 against 18.5 % (p = 0.0023 and 4e-5). At 8/255 the impersonation gain is small and not significant on seed 1 (p = 0.23). Files: `results/attack_facenet-vggface2-at50_to_arcface-r50_seed{1,2}.csv`.
 - **It adds to the boosters at 16/255, not at 8/255.** With MI + DI, the 50 % surrogate reaches 41.5 % impersonation and 78.5 % dodging at 16/255 (vs 36.0 and 62.0 % from the original; p = 0.061 and 6e-6). Swapped into the two-surrogate ensemble (50 % point + casia, MI + DI) it gives the strongest transfer attack here: **62.0 % impersonation and 85.0 % dodging on ArcFace at 16/255**, against 50.0 and 76.5 % with the original vggface2 in the ensemble (p = 0.0002 and 0.0033). At 8/255 it gains nothing (impersonation 32.0 against 32.5 %) and loses on dodging (28.5 against 36.0 %, p = 0.0081).
@@ -413,7 +440,8 @@ Minimal version:
 
 Full version:
 - [ ] Face morphing attack and a simple morphing attack detector
-- [ ] Adversarial eyeglasses patch (Sharif et al. 2016)
+- [x] Adversarial eyeglasses patch, digital version (Sharif et al. 2016): 94.5 % white-box impersonation, no transfer
+- [ ] Physically printable eyeglasses (smoothness and printability terms, real photos)
 - [ ] Prompt injection hidden in an ID document image, against a VLM-based KYC check
 
 Technical report (the argument and headline numbers in paper form): [docs/report.md](docs/report.md). Background: [docs/state-of-the-art.md](docs/state-of-the-art.md).

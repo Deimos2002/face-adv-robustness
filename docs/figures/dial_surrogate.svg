@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 460" font-family="system-ui, sans-serif" font-size="12">
+<rect width="760" height="460" fill="#ffffff"/>
+<text x="64" y="24" font-size="15" font-weight="600" fill="#191919">Dial points as transfer surrogates: PGD to ArcFace at 16/255</text>
+<line x1="64" x2="570" y1="404.0" y2="404.0" stroke="#e5e5e5"/>
+<text x="56" y="408.0" text-anchor="end" fill="#666666">0 %</text>
+<line x1="64" x2="570" y1="321.0" y2="321.0" stroke="#e5e5e5"/>
+<text x="56" y="325.0" text-anchor="end" fill="#666666">20 %</text>
+<line x1="64" x2="570" y1="238.0" y2="238.0" stroke="#e5e5e5"/>
+<text x="56" y="242.0" text-anchor="end" fill="#666666">40 %</text>
+<line x1="64" x2="570" y1="155.0" y2="155.0" stroke="#e5e5e5"/>
+<text x="56" y="159.0" text-anchor="end" fill="#666666">60 %</text>
+<line x1="64" x2="570" y1="72.0" y2="72.0" stroke="#e5e5e5"/>
+<text x="56" y="76.0" text-anchor="end" fill="#666666">80 %</text>
+<text x="78.3" y="422" text-anchor="middle" fill="#666666">0 %</text>
+<text x="197.7" y="422" text-anchor="middle" fill="#666666">25 %</text>
+<text x="317.0" y="422" text-anchor="middle" fill="#666666">50 %</text>
+<text x="436.3" y="422" text-anchor="middle" fill="#666666">75 %</text>
+<text x="555.7" y="422" text-anchor="middle" fill="#666666">100 %</text>
+<text x="317.0" y="448" text-anchor="middle" fill="#666666">surrogate weights, % of the way from the original to the AT model</text>
+<text transform="translate(16 238.0) rotate(-90)" text-anchor="middle" fill="#666666">success on ArcFace</text>
+<circle cx="70.0" cy="44.0" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<text x="80" y="48" fill="#191919">dodging</text>
+<rect x="140.5" y="39.0" width="10" height="10" rx="1" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<text x="155.5" y="48" fill="#191919">impersonation</text>
+<polyline points="78.3,329.3 197.7,204.8 269.3,165.4 317.0,119.7 364.7,132.2 436.3,188.2 555.7,287.8" fill="none" stroke="#257de0" stroke-width="2" stroke-linejoin="round"/>
+<circle cx="78.3" cy="329.3" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="197.7" cy="204.8" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="269.3" cy="165.4" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="317.0" cy="119.7" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="364.7" cy="132.2" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="436.3" cy="188.2" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="555.7" cy="287.8" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<polyline points="78.3,308.6 197.7,289.9 269.3,271.2 317.0,271.2 364.7,271.2 436.3,304.4 555.7,348.0" fill="none" stroke="#f47230" stroke-width="2" stroke-linejoin="round"/>
+<rect x="73.3" y="303.6" width="10" height="10" rx="1" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<rect x="192.7" y="284.9" width="10" height="10" rx="1" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<rect x="264.3" y="266.2" width="10" height="10" rx="1" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<rect x="312.0" y="266.2" width="10" height="10" rx="1" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<rect x="359.7" y="266.2" width="10" height="10" rx="1" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<rect x="431.3" y="299.4" width="10" height="10" rx="1" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<rect x="550.7" y="343.0" width="10" height="10" rx="1" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<line x1="563.7" x2="580" y1="287.8" y2="287.8" stroke="#e5e5e5"/>
+<text x="584" y="291.8" fill="#191919">dodging</text>
+<line x1="563.7" x2="580" y1="348.0" y2="348.0" stroke="#e5e5e5"/>
+<text x="584" y="352.0" fill="#191919">impersonation</text>
+</svg>
