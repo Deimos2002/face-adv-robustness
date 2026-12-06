@@ -109,3 +109,11 @@ chart("docs/figures/transfer_arcface.svg", "Transfer to ArcFace (black box): imp
        ("MI + DI, 2 surrogates", curve("facenet-vggface2+facenet-casia_to_arcface-r50_mi1_di0.5", SHORT), True),
        ("MI + DI, 50 % dial + casia", curve("facenet-vggface2-at50+facenet-casia_to_arcface-r50_mi1_di0.5", SHORT), True)],
       [(v, str(k)) for k, v in LOG2.items()], (-0.2, 4.2), (0, 80), point_labels=False)
+
+# 3. Each dial point as a plain-PGD transfer surrogate against ArcFace at 16/255: transfer peaks in the middle.
+DIAL = [(0, "facenet-vggface2"), (25, "facenet-vggface2-at25"), (40, "facenet-vggface2-at40"), (50, "facenet-vggface2-at50"),
+        (60, "facenet-vggface2-at60"), (75, "facenet-vggface2-at75"), (100, "facenet-vggface2-at")]
+chart("docs/figures/dial_surrogate.svg", "Dial points as transfer surrogates: PGD to ArcFace at 16/255",
+      "surrogate weights, % of the way from the original to the AT model", "success on ArcFace",
+      [(mode, [(pct, rate(f"{m}_to_arcface-r50", mode, 16), None) for pct, m in DIAL], True) for mode in ("dodging", "impersonation")],
+      [(x, f"{x} %") for x in (0, 25, 50, 75, 100)], (-3, 103), (0, 80), point_labels=False)

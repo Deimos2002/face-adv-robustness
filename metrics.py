@@ -37,5 +37,6 @@ def wilson(k, n, z=1.96):
 
 def mcnemar_p(b, c):
     """Exact two-sided McNemar p-value: b pairs flipped by attack A only, c by attack B only (same pairs for both)."""
+    b, c = int(b), int(c)  # numpy ints would overflow in 2 ** n
     n = b + c
     return min(1.0, 2 * sum(math.comb(n, i) for i in range(min(b, c) + 1)) / 2 ** n)

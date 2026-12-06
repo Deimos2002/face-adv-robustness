@@ -1,10 +1,11 @@
+import numpy as np
 import pytest
 import torch
 import torch.nn.functional as F
 
 from common import JpegDefense, mix_weights, sample_pairs
 from metrics import mcnemar_p, rates, threshold_at_far, threshold_at_tar, wilson
-from pgd import diverse, ensemble, pgd
+from pgd import diverse, ensemble, glasses_mask, pgd, square
 
 
 def test_sample_pairs_gives_half_genuine_half_impostor():
@@ -59,6 +60,7 @@ def test_mcnemar_exact_p_value():
     assert mcnemar_p(0, 10) == pytest.approx(2 * 0.5 ** 10)  # all 10 discordant pairs go one way
     assert mcnemar_p(5, 5) == 1.0 and mcnemar_p(0, 0) == 1.0
     assert mcnemar_p(3, 9) == pytest.approx(mcnemar_p(9, 3))
+    assert mcnemar_p(np.int64(0), np.int64(100)) == pytest.approx(2 * 0.5 ** 100)  # no int64 overflow
 
 
 def test_diverse_keeps_shape_and_is_identity_when_off():
@@ -121,3 +123,34 @@ def test_mix_weights_interpolates_floats_and_is_exact_at_the_ends():
     assert torch.equal(mix_weights(a, b, 0.0)["w"], a["w"]) and torch.equal(mix_weights(a, b, 1.0)["w"], b["w"])
     assert torch.allclose(mix_weights(a, b, 0.25)["w"], 0.75 * a["w"] + 0.25 * b["w"])
     assert mix_weights(a, b, 0.25)["n"] == 7
+
+
+@pytest.mark.parametrize("sign", [-1, +1])
+def test_square_stays_in_budget_and_moves_similarity_the_right_way(sign):
+    torch.manual_seed(0)
+    net = torch.nn.Sequential(torch.nn.Conv2d(3, 8, 3), torch.nn.Flatten(), torch.nn.Linear(8 * 14 * 14, 16))
+    model = lambda x: F.normalize(net(x), dim=1)
+    x, y = torch.rand(2, 4, 3, 16, 16)
+    ref = model(y).detach()
+    eps = 4 / 255
+
+    adv = square(model, x, ref, eps, queries=200, sign=sign)
+
+    assert (adv - x).abs().max() <= eps + 1e-6
+    assert adv.min() >= 0 and adv.max() <= 1
+    clean_sim, adv_sim = (model(x) * ref).sum(1), (model(adv) * ref).sum(1)
+    assert ((adv_sim - clean_sim) * sign > 0).all()
+
+
+def test_masked_pgd_changes_only_the_mask():
+    torch.manual_seed(0)
+    net = torch.nn.Sequential(torch.nn.Conv2d(3, 8, 3), torch.nn.Flatten(), torch.nn.Linear(8 * 30 * 30, 16))
+    model = lambda x: F.normalize(net(x), dim=1)
+    x, y = torch.rand(2, 4, 3, 32, 32)
+    mask = glasses_mask(32, 32)
+    assert 0 < mask.mean() < 0.2
+
+    adv = pgd(model, x, model(y).detach(), 1.0, steps=10, sign=+1, mask=mask)
+
+    assert ((adv - x) * (1 - mask)).abs().max() == 0
+    assert ((adv - x) * mask).abs().max() > 0.1

@@ -1,0 +1,7 @@
+surrogates,target,mode,eps_255,success_rate,random_noise_rate,n
+facenet-vggface2+facenet-casia,arcface-r50,dodging,0.0,0.0,0.0,200
+facenet-vggface2+facenet-casia,arcface-r50,dodging,8.0,0.33,0.0,200
+facenet-vggface2+facenet-casia,arcface-r50,dodging,16.0,0.745,0.005,200
+facenet-vggface2+facenet-casia,arcface-r50,impersonation,0.0,0.0,0.0,200
+facenet-vggface2+facenet-casia,arcface-r50,impersonation,8.0,0.345,0.0,200
+facenet-vggface2+facenet-casia,arcface-r50,impersonation,16.0,0.525,0.005,200
