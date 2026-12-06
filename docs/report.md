@@ -201,6 +201,7 @@ The patch experiment (section 3.4) hinted that the fine-tuned model is fragile t
 | 50 % dial point | 96.2 % | **37.4 %** [33.3, 41.7] | 76.8 % | 62.6 % | 74.2 % | 57.6 % | 0.2 % |
 | 75 % dial point | 92.6 % | **18.0 %** [14.9, 21.6] | 69.4 % | 57.0 % | 62.2 % | 38.6 % | 1.0 % |
 | vggface2-at (100 %) | 82.6 % | **8.0 %** [5.9, 10.7] | 54.6 % | 43.4 % | 45.4 % | 13.4 % | 1.4 % |
+| vggface2-ats (AT, training seed 1) | 84.8 % | **15.4 %** [12.5, 18.8] | 65.8 % | 46.6 % | 57.0 % | 22.6 % | 2.4 % |
 | vggface2-atocc (AT + frames on 50 % of probes, below) | 86.0 % | 37.2 % [33.1, 41.5] | 58.6 % | 43.0 % | 53.8 % | 35.6 % | 1.2 % |
 | vggface2-atoccl (AT + frames on 20 % of probes) | 81.4 % | 30.4 % [26.5, 34.6] | 62.6 % | 45.2 % | 58.2 % | 32.2 % | 2.4 % |
 | casia | 94.8 % | 65.0 % | 80.4 % | 72.8 % | 80.0 % | 69.0 % | 0.4 % |
@@ -209,7 +210,7 @@ The patch experiment (section 3.4) hinted that the fine-tuned model is fragile t
 *Sunglasses* = the black frame plus dark lenses filling the rims (a shape no model saw in training).
 A black frame makes the fine-tuned model reject 92 % of genuine users, and the 75 % dial point, which beat JPEG at equal clean TAR, rejects 82 %. ArcFace is unaffected. Impostor acceptance does not rise, so this is a usability and fairness cost rather than a security hole, but it is large, and the usual clean-accuracy-plus-robustness evaluation does not see it. The frame is digital and at one fixed position, so the exact numbers are rough; the size of the effect makes its direction clear.
 
-Repeating the fine-tuning with a random-colour frame on half of the training probes (`train_at.py --occlude 0.5`) is only a partial fix. It raises clean TAR at equal FAR from 77.0 to 88.2 % and lowers the adversarial-frame impersonation from 49.5 to 29.5 %, but a black frame still rejects 63 % of genuine users, white-box impersonation at 8/255 rises from 27.0 to 49.0 %, and random +-8/255 noise alone now rejects 32.5 % of genuine pairs. With frames on only 20 % of the probes, L-inf robustness stays at the AT model's level (30.0 % at 8/255, no noise sensitivity) and a black frame keeps 30.4 % TAR, at a clean TAR of 73.0 % at equal FAR. Occlusion robustness, L-inf robustness and clean accuracy pull against each other here (one training run per setting); making a fine-tuned verifier robust to both is open.
+Repeating the fine-tuning with a random-colour frame on half of the training probes (`train_at.py --occlude 0.5`) is only a partial fix. It raises clean TAR at equal FAR from 77.0 to 88.2 % and lowers the adversarial-frame impersonation from 49.5 to 29.5 %, but a black frame still rejects 63 % of genuine users, white-box impersonation at 8/255 rises from 27.0 to 49.0 %, and random +-8/255 noise alone now rejects 32.5 % of genuine pairs. With frames on only 20 % of the probes, L-inf robustness stays at the AT model's level (30.0 % at 8/255, no noise sensitivity) and a black frame keeps 30.4 % TAR, at a clean TAR of 73.0 % at equal FAR. Occlusion robustness, L-inf robustness and clean accuracy pull against each other here (one training run per setting; a second training seed of plain AT moves clean TAR by 0.4 points and black-frame TAR from 8.0 to 15.4 %); making a fine-tuned verifier robust to both is open.
 
 ### 4.7 The dial points as transfer surrogates
 
@@ -244,7 +245,7 @@ Transfer peaks halfway, in an inverted U (figure 3). The 50 % surrogate, with no
 - **One dataset at one operating point.** LFW, 1 % FAR. Deployed systems run at 0.1 % FAR or below, which LFW's 500 test impostor pairs cannot resolve.
 - **Pairs share identities,** so the Wilson intervals, which assume independent pairs, are somewhat too narrow.
 - **Calibration of the fine-tuned models** rests on 220 impostor pairs (section 4.3). Their attack success rates carry this uncertainty on top of the Wilson intervals; the matched-TAR comparison avoids it.
-- **One fine-tuned model,** one training seed. Attempts 1 and 2 were evaluated on the old pair order and their models overwritten.
+- **Few fine-tuned models.** Plain AT on two training seeds (clean TAR at equal FAR 77.0 and 76.6 %; impersonation at 8/255 27.0 and 32.0 %), the occlusion variants on one each. Attempts 1 and 2 were evaluated on the old pair order and their models overwritten.
 - **Float images.** Attacks return floats, a real probe is 8-bit. Rounding to the 8-bit grid (which stays inside the eps ball, since LFW pixels and the budgets are on it) changed 7 of 6,000 decisions across white-box, AT and ArcFace-transfer runs, so the results stand.
 - **Preprocessing.** No face alignment. ArcFace sees a crop it was not trained on, which may lower its clean accuracy and change transfer rates.
 - **Pre-training overlap** with LFW identities was not checked; it affects clean accuracy more than the paired attack comparisons.

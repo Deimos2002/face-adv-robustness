@@ -23,6 +23,7 @@ parser.add_argument("--anchor", type=float, default=1, help="weight of the stay-
 parser.add_argument("--pairs", type=int, default=4000, help="fresh training pairs per epoch")
 parser.add_argument("--batch", type=int, default=32)
 parser.add_argument("--occlude", type=float, default=0, help="probability of a random-colour eyeglass frame on each probe")
+parser.add_argument("--seed", type=int, default=0, help="seed of the training pairs, flips, PGD starts and frames")
 parser.add_argument("--tag", default="", help="save as models/facenet-vggface2-at<tag>.pt (load as facenet-vggface2-at<tag>)")
 args = parser.parse_args()
 
@@ -35,8 +36,8 @@ calibration = at_calibration_split(len(train_names))
 excluded = set().union(*pair_names("test"), *(n for n, c in zip(train_names, calibration) if c))
 images, labels = load_people(exclude=excluded)
 print(f"training on {len(images)} photos of {labels.unique().numel()} people ({len(excluded)} test/calibration people excluded)", flush=True)
-torch.manual_seed(0)
-gen = torch.Generator().manual_seed(0)
+torch.manual_seed(args.seed)
+gen = torch.Generator().manual_seed(args.seed)
 frame = glasses_mask().to(DEVICE)
 
 
