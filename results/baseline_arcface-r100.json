@@ -1,0 +1,26 @@
+{
+  "model": "arcface-r100",
+  "threshold": 0.17960044741630554,
+  "far_target": 0.01,
+  "test": {
+    "tar": 0.984000027179718,
+    "far": 0.006000000052154064,
+    "accuracy": 0.9890000224113464
+  },
+  "calibration_pairs": {
+    "genuine": 1100,
+    "impostor": 1100
+  },
+  "bootstrap_95": {
+    "tar": [
+      0.98,
+      0.984
+    ],
+    "far": [
+      0.004,
+      0.014
+    ]
+  },
+  "test_auc": 0.9971,
+  "tar_at_equal_test_far": 0.984000027179718
+}

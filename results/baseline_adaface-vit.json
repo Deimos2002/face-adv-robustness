@@ -1,0 +1,26 @@
+{
+  "model": "adaface-vit",
+  "threshold": 0.1816457360982895,
+  "far_target": 0.01,
+  "test": {
+    "tar": 0.9919999837875366,
+    "far": 0.00800000037997961,
+    "accuracy": 0.9919999837875366
+  },
+  "calibration_pairs": {
+    "genuine": 1100,
+    "impostor": 1100
+  },
+  "bootstrap_95": {
+    "tar": [
+      0.992,
+      0.992
+    ],
+    "far": [
+      0.006,
+      0.01
+    ]
+  },
+  "test_auc": 0.9968,
+  "tar_at_equal_test_far": 0.9919999837875366
+}
