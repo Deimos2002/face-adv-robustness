@@ -514,6 +514,7 @@ Minimal version:
 - [x] Better transfer, first step: momentum (MI-FGSM) and input diversity (DI), ablated on the same pairs
 - [x] Better transfer, second step: DI alone and MI + DI on the two-surrogate ensemble against ArcFace (50 % impersonation at 16/255)
 - [x] Slightly robust surrogates: the dial's 50 % point transfers best (dodging on ArcFace 18 -> 68.5 % at 16/255 with plain PGD; with casia and MI + DI, 62 % impersonation)
+- [ ] Test the frozen transfer attacks on three unseen models ([docs/plan-unseen-targets.md](docs/plan-unseen-targets.md))
 - [ ] Better transfer, next: compare with Sibling-Attack / DPA ideas
 - [x] Robustness at matched clean TAR (`scores.py`, `operating_points.py`)
 - [x] Attack a seeded random pair sample instead of the alphabetical first 200 (`--sample`, `--seed`)
