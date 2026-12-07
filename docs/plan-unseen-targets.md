@@ -12,11 +12,11 @@ Chosen for what differs from `arcface-r50` (ResNet-50, WebFace600K), not for exp
 
 | Name | Architecture, training data | What differs | File | Download | Licence |
 |---|---|---|---|---|---|
-| `arcface-mbf` | MobileFaceNet, WebFace600K | architecture only, as far as documented | `w600k_mbf.onnx` (name to confirm) in [buffalo_sc.zip](https://github.com/deepinsight/insightface/releases/download/v0.7/buffalo_sc.zip) | 15.0 MB | non-commercial research |
+| `arcface-mbf` | MobileFaceNet, WebFace600K | architecture only, as far as documented | `w600k_mbf.onnx` in [buffalo_sc.zip](https://github.com/deepinsight/insightface/releases/download/v0.7/buffalo_sc.zip) | 15.0 MB | non-commercial research |
 | `arcface-r100` | ResNet-100, Glint360K | training data and depth | `glintr100.onnx` in [antelopev2.zip](https://github.com/deepinsight/insightface/releases/download/v0.7/antelopev2.zip) | 360.7 MB | non-commercial research |
 | `adaface-vit` | ViT-Base (patch 8, 24 blocks), AdaFace loss, WebFace4M | no convolutional backbone, other loss | `model.safetensors` in [cvlface_adaface_vit_base_webface4m](https://huggingface.co/minchul/cvlface_adaface_vit_base_webface4m), revision `c6fed2f` | 459.5 MB | none named on the model page ("follow the license of the training dataset"); code repository is MIT |
 
-- **Total download:** 835 MB. SHA-256 of the ViT file: `5fafd6b7d599a3ede5fac5bd1d01ad05e9e93e89b39b7687d4a3bc93ff2aebc0`. GitHub lists no checksum for the two zips, so ours are recorded on download.
+- **Total download:** 835 MB. SHA-256 of the ViT file: `5fafd6b7d599a3ede5fac5bd1d01ad05e9e93e89b39b7687d4a3bc93ff2aebc0`. GitHub lists no checksum for the two zips; recorded on download: `buffalo_sc.zip` `57d31b56b6ffa911c8a73cfc1707c73cab76efe7f13b675a05223bf42de47c72`, `antelopev2.zip` `8e182f14fc6e80b3bfa375b33eb6cff7ee05d8ef7633e738d1c89021dcf0c5c5`.
 - **No remote code.** The ViT's published loader needs `trust_remote_code`. We write the inference-only network in plain PyTorch instead, load the safetensors weights with a strict key match, and never run the repository's code.
 - **Weights stay out of git,** as for the other models.
 - **Reserve:** [AuraFace-v1](https://huggingface.co/fal/AuraFace-v1) (ResNet-100, Apache 2.0, 260.7 MB) replaces `arcface-r100` only if that file cannot be obtained. No target is replaced because of its results.

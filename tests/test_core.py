@@ -3,7 +3,7 @@ import pytest
 import torch
 import torch.nn.functional as F
 
-from common import JpegDefense, mix_weights, sample_pairs
+from common import VIT_PATH, AdaFaceViT, JpegDefense, load_vit, mix_weights, sample_pairs
 from metrics import mcnemar_p, rates, threshold_at_far, threshold_at_tar, wilson
 from pgd import diverse, ensemble, glasses_mask, pgd, square
 
@@ -154,3 +154,14 @@ def test_masked_pgd_changes_only_the_mask():
 
     assert ((adv - x) * (1 - mask)).abs().max() == 0
     assert ((adv - x) * mask).abs().max() > 0.1
+
+
+def test_vit_outputs_unit_norm_embeddings_that_depend_on_the_image():
+    out = AdaFaceViT(dim=32, depth=2, heads=4)(torch.rand(3, 3, 128, 128))
+    assert out.shape == (3, 512) and torch.allclose(out.norm(dim=1), torch.ones(3), atol=1e-5)
+    assert not torch.allclose(out[0], out[1])
+
+
+@pytest.mark.skipif(not VIT_PATH.exists(), reason="ViT weights not downloaded")
+def test_vit_weights_load_strictly():
+    load_vit()  # raises on any missing, extra or misshapen weight
