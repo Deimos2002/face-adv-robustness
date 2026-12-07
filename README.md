@@ -2,6 +2,16 @@
 
 How easily can open-source face verifiers be fooled by small, crafted pixel changes, does the attack still work on a model the attacker never saw, and what does a defense really buy once the attacker knows about it?
 
+## Findings in short
+
+- **White-box:** a 4/255 change per pixel flips every decision of an undefended FaceNet, in both directions.
+- **Transfer:** plain PGD reaches 23.0 % impersonation on ArcFace at 16/255, a model the attacker never queries. Standard boosters, a second surrogate and a half-robust surrogate raise it to 62.0 % (56-64 % over three pair samples).
+- **JPEG defense:** quality 10 cuts impersonation at 8/255 to 26.0 %, until the attacker accounts for it (88.5 %).
+- **Adversarial fine-tuning:** holds against a white-box attacker (27.0 % at 8/255), at a cost of 22 points of TAR at an equal 1 % FAR. Averaging its weights with the original model's gives settings in between.
+- **Hidden cost:** at an equal 1 % clean FAR, a plain black eyeglass frame leaves the fine-tuned model accepting 5.8 % of genuine pairs, against 76.2 % for the original model.
+
+Details are under *Results*, limits under *Threats to validity*, and the same argument in report form in [docs/report.md](docs/report.md).
+
 ## Threat model
 
 - **Systems:** three verifiers on LFW pairs. A pair is accepted when cosine similarity > threshold, each threshold fixed at 1 % FAR on LFW train.
@@ -103,9 +113,12 @@ python occlusion.py
 # ... and a fix attempt: AT with random-colour frames on half the probes -> models/facenet-vggface2-atocc.pt
 python train_at.py --occlude 0.5 --tag occ
 python train_at.py --occlude 0.2 --tag occl
-python train_at.py --seed 1 --tag s   # training-seed check of plain AT
+python train_at.py --seed 1 --tag s   # training-seed checks: plain AT, then both occlusion doses
+python train_at.py --occlude 0.5 --seed 1 --tag occs
+python train_at.py --occlude 0.2 --seed 1 --tag occls
 python baseline.py --model facenet-vggface2-atocc
 python attack.py --surrogates facenet-vggface2-atocc --target facenet-vggface2-atocc
+python attack.py --surrogates facenet-vggface2-atocc --target facenet-vggface2-atocc --patch glasses --steps 100 --eps 0,64,255
 # ... masking check without gradients: Square attack, 5,000 queries
 python attack.py --square 5000 --surrogates facenet-vggface2-at --target facenet-vggface2-at --eps 0,4,8
 # ... any attack with --quantize rounds the adversarial images to 8 bits (suffix _q8), e.g.
@@ -239,32 +252,57 @@ The patch results above showed that random frames alone reject many of the AT mo
 | vggface2-ats (AT, training seed 1) | 84.8 % | **15.4 %** [12.5, 18.8] | 65.8 % | 46.6 % | 57.0 % | 22.6 % | 2.4 % |
 | vggface2-atocc (AT + frames on 50 % of probes, below) | 86.0 % | 37.2 % [33.1, 41.5] | 58.6 % | 43.0 % | 53.8 % | 35.6 % | 1.2 % |
 | vggface2-atoccl (AT + frames on 20 % of probes) | 81.4 % | 30.4 % [26.5, 34.6] | 62.6 % | 45.2 % | 58.2 % | 32.2 % | 2.4 % |
+| vggface2-atoccs (frames on 50 %, training seed 1) | 93.6 % | 73.2 % [69.2, 76.9] | 83.2 % | 74.2 % | 81.0 % | 65.4 % | 1.8 % |
+| vggface2-atoccls (frames on 20 %, training seed 1) | 82.0 % | 24.0 % [20.5, 27.9] | 62.4 % | 41.2 % | 55.4 % | 25.8 % | 2.0 % |
+| JPEG 10 | 93.2 % | 51.6 % [47.2, 56.0] | 75.2 % | 60.2 % | 74.0 % | 58.4 % | 0.2 % |
 | casia | 94.8 % | 65.0 % | 80.4 % | 72.8 % | 80.0 % | 69.0 % | 0.4 % |
 | arcface-r50 | 97.8 % | 97.0 % | 97.6 % | 97.2 % | 97.6 % | 97.4 % | 1.4 % |
 
 *Sunglasses* = the black frame plus dark lenses filling the rims (a shape no model saw in training).
-- **Adversarial fine-tuning makes the model reject people in dark glasses.** A plain black frame drops the AT model's TAR from 82.6 % to 8.0 %: 92 % of genuine users wearing it are rejected. The dial points sit in between (50 %: 37.4 %; 75 %: 18.0 %), and the undefended model loses 16 points (83.4 %). Impostor acceptance does not rise, so this is a usability and fairness failure, not a security one.
-- **ArcFace does not care** (97.0 % with a black frame against 97.8 % without), so the sensitivity is not inherent to the task. FaceNet trained on casia is also sensitive (65.0 %).
-- **This changes the dial-against-JPEG comparison.** At equal clean TAR the 75 % dial point beats JPEG 10 against an adaptive attacker, but it rejects 82 % of genuine users in dark frames. A defense evaluation that reports only clean accuracy and adversarial robustness misses this. Training with occluded probes helps only partly (next section).
+
+**Control for the threshold.** Own thresholds differ (0.41 for vggface2, 0.56 for AT), and a stricter one rejects more framed faces by itself. The same scores at matched operating points, with each threshold set on the clean test pairs (a comparison, not a deployable calibration):
+
+| Model | TAR, black frame, own threshold | at 1 % clean FAR: no frame -> black | at 75 % clean TAR: black | AUC: no frame -> black |
+|---|---|---|---|---|
+| vggface2 | 83.4 % | 99.2 % -> 76.2 % | 7.4 % | 0.999 -> 0.991 |
+| JPEG 10 | 51.6 % | 89.6 % -> 42.0 % | 18.4 % | 0.996 -> 0.968 |
+| 50 % dial point | 37.4 % | 95.2 % -> 33.0 % | 4.0 % | 0.997 -> 0.964 |
+| 75 % dial point | 18.0 % | 90.0 % -> 12.8 % | 4.0 % | 0.993 -> 0.905 |
+| AT, seed 0 / `-at` | 8.0 % | 77.0 % -> 5.8 % | 5.2 % | 0.982 -> 0.812 |
+| AT, seed 1 / `-ats` | 15.4 % | 76.6 % -> 7.2 % | 6.6 % | 0.982 -> 0.867 |
+| AT + frames on 50 %, seed 0 / `-atocc` | 37.2 % | 88.2 % -> 40.0 % | 23.4 % | 0.990 -> 0.953 |
+| AT + frames on 50 %, seed 1 / `-atoccs` | 73.2 % | 90.0 % -> 60.6 % | 35.6 % | 0.993 -> 0.973 |
+| AT + frames on 20 %, seed 0 / `-atoccl` | 30.4 % | 73.0 % -> 14.8 % | 16.6 % | 0.982 -> 0.905 |
+| AT + frames on 20 %, seed 1 / `-atoccls` | 24.0 % | 74.2 % -> 14.6 % | 14.6 % | 0.981 -> 0.913 |
+| casia | 65.0 % | 90.8 % -> 55.8 % | 15.4 % | 0.993 -> 0.975 |
+| arcface-r50 | 97.0 % | 97.8 % -> 97.0 % | 58.0 % | 0.997 -> 0.996 |
+
+- **At their own thresholds, the fine-tuned models reject most people in dark glasses.** A plain black frame drops the AT model's TAR from 82.6 % to 8.0 % (training seed 1: 84.8 % to 15.4 %). The dial points sit in between (50 %: 37.4 %; 75 %: 18.0 %), and the undefended model loses 16 points (83.4 %). Impostor acceptance does not rise, so this is a usability failure, not a security one.
+- **At an equal 1 % clean FAR the gap remains:** 5.8 and 7.2 % for the two AT seeds against 76.2 % for the original model. AUC, which needs no threshold, agrees: the frame costs the original 0.007 and the AT models 0.171 and 0.115.
+- **At an equal 75 % clean TAR the gap disappears:** 7.4 % for the original against 5.2 and 6.6 %. Made strict enough to reject a quarter of clean genuine pairs, the original model fails on the frame too. So the frame moves genuine pairs about as far down the clean genuine score distribution in both models. The difference is margin: the original separates genuine from impostor pairs well enough to run at a threshold that absorbs the shift, and the AT model does not.
+- **ArcFace is barely affected** (97.0 % with a black frame against 97.8 % without; 58.0 % at a 75 % clean TAR, where every FaceNet is at or below 35.6 %), so the sensitivity is not inherent to the task. FaceNet trained on casia is also sensitive (65.0 %).
+- **This changes the dial-against-JPEG comparison.** Both keep about 90 % clean TAR at 1 % FAR, and the 75 % dial point is more robust to an adaptive attacker. But with a black frame at that same operating point it accepts 12.8 % of genuine pairs against 42.0 % for JPEG 10. A defense evaluation that reports only clean accuracy and adversarial robustness misses this. Training with occluded probes trades one for the other (next section).
 - **Limits:** a digital frame drawn at one fixed position (its temples cross hair or background on some crops), on the probe only. Real glasses also change shading and reflections. The direction of the effect, and its size on the fine-tuned models, are large enough that these limits are unlikely to reverse it.
 
 #### Trying a fix: adversarial fine-tuning with frame occlusion
 
-`train_at.py --occlude 0.5 --tag occ` repeats attempt 3 (same data, epochs, PGD-5 at 8/255, anchor) but draws, on half of the training probes, the eyeglass frame in a random solid colour, shifted by up to +-6 pixels. The model is `facenet-vggface2-atocc`, calibrated and attacked exactly like `-at`.
+`train_at.py --occlude 0.5 --tag occ` repeats attempt 3 (same data, epochs, PGD-5 at 8/255, anchor) but draws, on half of the training probes, the eyeglass frame in a random solid colour, shifted by up to +-6 pixels. The model is `facenet-vggface2-atocc`, calibrated and attacked exactly like `-at`. `-atoccl` draws frames on 20 % of the probes instead. Every setting was trained with two seeds (seed 1: `-ats`, `-atoccs`, `-atoccls`).
 
-| | AT (attempt 3) | AT + frames on 50 % (`-atocc`) | AT + frames on 20 % (`-atoccl`) |
+| | AT, seed 0 / 1 | AT + frames on 50 %, seed 0 / 1 | AT + frames on 20 %, seed 0 / 1 |
 |---|---|---|---|
-| TAR at equal 1 % test FAR / AUC | 77.0 % / 0.982 | **88.2 % / 0.990** | 73.0 % / 0.982 |
-| TAR with a plain black frame / sunglasses | 8.0 % / 13.4 % | **37.2 % / 35.6 %** | 30.4 % / 32.2 % |
-| White-box impersonation, 4 / 8 / 16 /255 | **9.5 / 27.0 / 71.5 %** | 22.5 / 49.0 / 78.0 % | 10.0 / 30.0 / 74.5 % |
-| Adversarial glasses, impersonation at 255 | 49.5 % | **29.5 %** | 37.5 % |
-| Random +-8/255 noise alone, genuine pairs rejected | **0.5 %** | 32.5 % | 1.0 % |
+| TAR at equal 1 % test FAR | 77.0 / 76.6 % | **88.2 / 90.0 %** | 73.0 / 74.2 % |
+| AUC | 0.982 / 0.982 | **0.990 / 0.993** | 0.982 / 0.981 |
+| TAR with a black frame, own threshold | 8.0 / 15.4 % | **37.2 / 73.2 %** | 30.4 / 24.0 % |
+| TAR with a black frame, at 1 % clean FAR | 5.8 / 7.2 % | **40.0 / 60.6 %** | 14.8 / 14.6 % |
+| White-box impersonation, 8/255 | **27.0 / 32.0 %** | 49.0 / 80.0 % | 30.0 / 28.0 % |
+| Adversarial glasses, impersonation at 255 | 49.5 % / not run | 29.5 / 48.0 % | 37.5 / 35.5 % |
+| Random +-8/255 noise alone, genuine pairs rejected | 0.5 / 0.5 % | 32.5 / 4.5 % | 1.0 / 0.5 % |
 
-- **Partial fix, new trade-off.** Occlusion training raises clean accuracy (88.2 % TAR at equal FAR, close to the 75 % dial point's 90.0 %) and resists the adversarial frame better, but plain dark frames still reject 63 % of genuine users, and L-inf robustness drops (49.0 % impersonation at 8/255, between the 75 % dial point's 61.5 % and the AT model's 27.0 %).
-- **A new fragility.** Random +-eps noise alone rejects 32.5 % of its genuine pairs at 8/255 and 54.0 % at 16/255, where every other model stays under 4 %. The augmentation seems to have taught the model to treat any high-frequency change around the eyes as a different person.
-- **A lighter dose keeps the L-inf robustness.** With frames on 20 % of the probes (`--occlude 0.2 --tag occl`), white-box impersonation stays at the AT model's level (30.0 % at 8/255) with no noise sensitivity, and a black frame keeps 30.4 % TAR instead of 8.0 %. The price is clean accuracy: 73.0 % TAR at equal FAR, 4 points below the AT model, and one training run per setting, so a 4-point gap may be noise between runs.
-- **Training-seed check.** Retraining the plain AT model with `--seed 1 --tag s` gives 76.6 % TAR at equal FAR (seed 0: 77.0 %), AUC 0.982 (both), white-box impersonation at 8/255 32.0 % (27.0 %), and 15.4 % TAR with a black frame (8.0 %). So clean accuracy varies by well under a point between training runs, robustness and occlusion by 5-7 points: the occlusion model's +11 clean points and the 20 % model's black-frame gain (30.4 % against 8-15 %) exceed it; the 20 % model's -4 clean points do not clearly.
-- No paired tests here: the two models are attacked on different pair samples (each on the pairs it decides correctly, with different thresholds); the gaps are many times the Wilson intervals. One training run, one seed.
+- **Frames on 50 % of the probes: better with glasses, much less robust.** Both seeds gain 11-13 points of clean TAR at equal FAR and accept far more genuine pairs with a black frame (40.0 and 60.6 % against 5.8 and 7.2 %). Both also lose L-inf robustness: 49.0 and 80.0 % impersonation at 8/255.
+- **That setting is unstable between training runs.** Impersonation at 8/255 differs by 31 points between the two seeds. The resistance to adversarial glasses seen on seed 0 (29.5 %) does not repeat (48.0 %, about the plain AT level), and the strong sensitivity to random noise (32.5 % of genuine pairs rejected at 8/255) is mostly a seed-0 effect (4.5 % on seed 1, though 19.5 % at 16/255).
+- **Frames on 20 %: a small gain that repeats.** L-inf robustness stays at the AT level (30.0 and 28.0 %) with no noise sensitivity. At equal FAR a black frame leaves 14.8 and 14.6 % TAR, about twice plain AT but still a failure. The larger gain at its own threshold (30.4 % on seed 0) came partly from a looser operating point. Clean TAR at equal FAR is 2-4 points below plain AT on both seeds.
+- **No setting gives both.** None of the six models keeps the AT level of L-inf robustness and accepts most genuine pairs with a dark frame.
+- **Limits:** two training seeds per setting, which shows instability but does not measure it well. No paired tests: each model is attacked on the pairs it decides correctly, at its own threshold.
 
 ### Defense: JPEG re-encoding, and an adaptive attack against it
 
@@ -338,7 +376,7 @@ The attempt-3 threshold is fit on only 220 impostor pairs (see *Threats to valid
 | Attempt 3, random-noise control | 0 % | 0.5 % | 0.5 % | 3.0 % |
 
 **Reading:**
-- **No sign of gradient masking:** transfer from the original model stays far below white-box (at most 5 %), and PGD-100 never does worse than PGD-20. For attempt 3 it adds 0-1.5 points up to 8/255 but 5.5 points at 16/255 (71.5 -> 77.0 %; 11 pairs gained, 0 lost, p = 0.001). That is not masking, which would show as an attack that stops improving; it means PGD-20 has not fully converged at large budgets, so the PGD-20 16/255 cell is a lower bound. PGD-200 (`--steps 200`) gives exactly the PGD-100 rates (impersonation 28.5 % at 8/255 and 77.0 % at 16/255; 2 pairs differ each way), so PGD-100 has converged and 77.0 % is the figure to use. Whatever robustness there is up to 8/255 is real. A gradient-free attack confirms it: the Square attack (Andriushchenko et al. 2020; `attack.py --square 5000`, 5,000 queries to the model's scores, no gradients) reaches 4.5 / 10.0 % impersonation and 22.5 / 55.0 % dodging at 4 / 8/255, below PGD-20 in every cell, and breaks no pair that PGD-20 missed (0 in all four cells; p <= 0.002). Masked gradients would let a query attack beat PGD. (Check from arena solution a001.)
+- **No sign of gradient masking:** transfer from the original model stays far below white-box (at most 5 %), and PGD-100 never does worse than PGD-20. For attempt 3 it adds 0-1.5 points up to 8/255 but 5.5 points at 16/255 (71.5 -> 77.0 %; 11 pairs gained, 0 lost, p = 0.001). That is not masking, which would show as an attack that stops improving; it means PGD-20 has not fully converged at large budgets, so the PGD-20 16/255 cell is a lower bound. PGD-200 (`--steps 200`) gives exactly the PGD-100 rates (impersonation 28.5 % at 8/255 and 77.0 % at 16/255; 2 pairs differ each way), so PGD-100 has converged and 77.0 % is the figure to use. Whatever robustness there is up to 8/255 is real. A gradient-free attack confirms it: the Square attack (Andriushchenko et al. 2020; `attack.py --square 5000`, 5,000 queries to the model's scores, no gradients) reaches 4.5 / 10.0 % impersonation and 22.5 / 55.0 % dodging at 4 / 8/255, below PGD-20 in every cell, and breaks no pair that PGD-20 missed (0 in all four cells; p <= 0.002). Masked gradients would let a query attack beat PGD.
 - **Attempt 1** buys real robustness (impersonation at 4/255: 100 % -> 37 %) but wrecks the clean system: with the threshold set on pairs the model had memorised, it accepts 26 % of impostors on new people. That calibration was a methodology error; its attack numbers are not comparable.
 - **Attempt 2** keeps the clean system (98.0 % accuracy, 1.2 % FAR) through the anchor and honest calibration, but most of the robustness is gone: gains only at 2-4/255. It also becomes more sensitive to plain noise (35 % dodging from random noise at 16/255), because its higher threshold leaves genuine pairs closer to the boundary.
 - **Attempt 3** trains on identity-labelled photos instead of a fixed pair list: every LFW person with >= 2 photos except anyone in the test or calibration pairs (4,912 photos, 937 people), with 4,000 fresh pairs per epoch. It is the first defense that survives the adaptive attack: impersonation at 8/255 falls from 100 % to 27 % (28.5 % with PGD-100), against 88.5 % for JPEG 10 under BPDA, with no sign of gradient masking (PGD-100 within 1.5 points of PGD-20 up to 8/255, transfer at most 5 %, noise at most 0.5 %).
@@ -376,11 +414,11 @@ At 75 % clean TAR, impostor pairs broken by the undefended model only / by the f
 - **At 2/255 the threshold explains most of the gain, but not all.** Raising the undefended model's threshold to the fine-tuned model's clean TAR cuts impersonation from 80 % to 23 % (all pairs: 83.4 to 18.4 %) with no training at all. The fine-tuned model reaches 9 % on the 100-pair sample, where the intervals overlap; on all 500 impostor pairs it reaches 3.8 % against 18.4 %, and the paired test is decisive (77 pairs against 4, p = 1e-18). So the stricter threshold accounts for about 65 of the 80 points, and the training for the rest.
 - **From 4/255 up, the robustness is real.** At the same 75 % clean TAR, impersonation at 8/255 is 100 % for the undefended model and 25 % for the fine-tuned one; at 4/255, 90 % against 10 %. The intervals are far apart. The headline claim of attempt 3 survives the operating-point control.
 - **The clean cost is larger than the 1 %-FAR table shows.** The fine-tuned model's ROC is worse everywhere it was measured: to accept 95 % of genuine pairs it must accept 12 % of impostors (undefended: 0 %), and its robustness falls as the threshold is lowered (adversarial FAR at 8/255: 25 % → 63 % → 74 %). There is no threshold at which it is both accurate and robust. That is the trade-off to report, not a single TAR at one FAR.
-- **Dodging stays broken at every operating point:** at 8/255 at most 4 % of genuine pairs survive at the calibrated threshold. Adversarial training here protects the access-control direction (impersonation), not the evasion one.
+- **Dodging is only bought back with false accepts:** at 8/255 the calibrated threshold keeps 4 % of genuine pairs (10.8 % on all pairs). Lowering it to 95 % clean TAR keeps 38 % (37.0 %), but then 12 % (9.2 %) of clean impostors are accepted. Adversarial training here protects the access-control direction (impersonation), not the evasion one.
 
 ### A robustness dial without retraining: weight interpolation
 
-The fine-tuned model is one point: robust, but 22 TAR points below the original at equal FAR. WiSE-FT (Wortsman et al. 2022) interpolates the weights of a model and its fine-tuned version to trade between the two. Here `facenet-vggface2-at<pct>` loads every float tensor `pct` % of the way from `facenet-vggface2` to `facenet-vggface2-at` (exact at 0 and 100, checked in the tests). Each point gets its own threshold from the same held-out calibration as `-at` and the same white-box PGD-20 evaluation on the same random pair sample. No training. (Idea and first run: arena solution a010, on the old pair order; re-run here on the random sample, with an extra 90 % point and the masking checks.)
+The fine-tuned model is one point: robust, but 22 TAR points below the original at equal FAR. WiSE-FT (Wortsman et al. 2022) interpolates the weights of a model and its fine-tuned version to trade between the two. Here `facenet-vggface2-at<pct>` loads every float tensor `pct` % of the way from `facenet-vggface2` to `facenet-vggface2-at` (exact at 0 and 100, checked in the tests). Each point gets its own threshold from the same held-out calibration as `-at` and the same white-box PGD-20 evaluation on the same random pair sample. No training. (A first run used the old pair order; the numbers below are on the random sample.)
 
 | Weights (% of the way to AT) | TAR at own threshold | TAR at equal 1 % test FAR | AUC | Imp. 2/255 | 4/255 | 8/255 | 16/255 | Dodg. 4/255 | 8/255 |
 |---|---|---|---|---|---|---|---|---|---|
@@ -398,7 +436,7 @@ n = 200 per attack cell (95 % Wilson intervals: `python report.py`). Random nois
 
 **Reading:**
 - **At equal clean cost, the 75 % point beats JPEG 10 against an attacker who knows each defense.** Both keep about 90 % TAR at 1 % test FAR (90.0 % and 89.6 %). On the 196 impostor pairs both attacked, impersonation at 8/255 is 61.2 % against 88.3 % (57 pairs broken only by BPDA against JPEG, 4 only by PGD against the dial; McNemar p = 5e-13), and at 4/255 20.4 % against 28.6 % (p = 0.023). Dodging at 4/255: 51.0 % against 69.8 % (p = 7e-6). At their own thresholds the comparison favours JPEG, which accepts fewer impostors on clean pairs (FAR 1.2 % against 2.6 %).
-- **The win is smaller than first reported.** a010's run on the alphabetical pairs had 50.5 % at 8/255 for the 75 % point; on the random sample it is 61.5 %. The conclusion holds, the margin shrinks.
+- **The win is smaller than first reported.** The first run, on the alphabetical pairs, had 50.5 % at 8/255 for the 75 % point; on the random sample it is 61.5 %. The conclusion holds, the margin shrinks.
 - **Small-budget robustness is cheap, large-budget robustness is not.** Halfway (50 %) costs 4 TAR points at equal FAR and cuts impersonation at 2/255 from 84.5 % to 12.5 %, but at 8/255 it still lets 94.5 % through. The last quarter of the way (75 -> 100 %) costs 13 TAR points and halves impersonation at 8/255 (61.5 -> 27.0 %). The curve is not linear in the weights, so a deployment can pick its point on a calibration set instead of retraining.
 - **Dodging robustness saturates early:** from 75 % on, dodging at 4/255 stays near 50 % while impersonation keeps falling. The fine-tuning protects the access-control direction much more than the evasion one, at every point of the dial.
 - **Limits:** one AT model, one pair sample per point, and each point's own 220-impostor calibration (the bootstrap TAR range of the 75 % point is 83-96 %).
@@ -407,7 +445,7 @@ n = 200 per attack cell (95 % Wilson intervals: `python report.py`). Random nois
 
 #### The dial as a transfer surrogate
 
-A slightly robust surrogate can transfer better than a standard one (arena solution a010 saw this on the old pairs; Springer et al. 2021 report it for image classifiers). Here each dial point is the PGD surrogate against ArcFace, with the same pairs, steps and step size as the plain vggface2 row above:
+A slightly robust surrogate can transfer better than a standard one (Springer et al. 2021 report it for image classifiers). Here each dial point is the PGD surrogate against ArcFace, with the same pairs, steps and step size as the plain vggface2 row above:
 
 | Surrogate -> arcface-r50, PGD | Imp. 8/255 | Imp. 16/255 | Dodg. 8/255 | Dodg. 16/255 |
 |---|---|---|---|---|
@@ -460,7 +498,7 @@ What a reviewer should discount, from the code and data as they are:
 - **Which pairs.** `attack.py` attacks a seeded random sample (seed 0) of the correctly decided test pairs. Earlier versions took the first 200 in LFW file order, which is alphabetical by name (genuine test pair 200 is Jacques Chirac); `--sample first` still does, and reproduces those files byte for byte. Re-running every table on the random sample moved 166 of 186 cells by less than 5 points; the largest moves were plain PGD transfer to ArcFace (impersonation at 16/255: 12.5 -> 23.0 %) and the fine-tuned model (impersonation at 8/255: 20.0 -> 27.0 %). The attempt 1 and 2 rows are still on the old pairs. Two more sample seeds for the headline cells move them by at most 8.5 points and change no paired finding (see *Stability across pair samples*); the other cells have one sample only. Pairs also share identities, so the intervals are somewhat too narrow. `scores.py` attacks a seeded random sample (`--n`) or all 1,000 test pairs.
 - **Operating point.** A success rate from `attack.py` is tied to each model's own threshold and to the pairs that model decides correctly. Models with different thresholds (vggface2 0.41, the `-at` model 0.56) are therefore compared at different operating points. `scores.py` + `operating_points.py` compare at equal clean TAR.
 - **Calibration of the `-at` threshold.** It is set on the held-out every-5th train pairs: 220 impostor pairs, so "1 % FAR" means "2 impostors above the threshold" (`threshold_at_far` keeps scores strictly above index `int(0.01 * 220) = 2`). The test FAR it produced, 2.0 % (10/500, 95 % CI [1.1, 3.6 %]), is consistent with that noise. A bootstrap of the calibration pairs puts its test operating point anywhere in TAR 78-90 % / FAR 1.4-6 % (`results/baseline_facenet-vggface2-at.json`, key `bootstrap_95`), against 99.0-99.2 % / 1.0-2.4 % for the undefended model. Base models use all 1,100 train impostors (11 above the threshold). Attack success rates depend on the threshold too, so the AT attack cells carry this calibration uncertainty on top of their Wilson intervals; the matched-TAR comparison (`operating_points.py`) avoids it.
-- **Float images.** Attacks return float images; a real probe is an 8-bit file. LFW pixels are on the 8-bit grid and every budget is a whole number of levels, so rounding stays inside the eps ball (`attack.py --quantize`, checked by an assert). Rounding changed 6 of 4,800 decisions on white-box vggface2 and the AT model and 1 of 1,200 on the strongest ArcFace transfer attack (all McNemar p >= 0.25; files `*_q8.csv`). The float results stand. (Check from arena solution a015.)
+- **Float images.** Attacks return float images; a real probe is an 8-bit file. LFW pixels are on the 8-bit grid and every budget is a whole number of levels, so rounding stays inside the eps ball (`attack.py --quantize`, checked by an assert). Rounding changed 6 of 4,800 decisions on white-box vggface2 and the AT model and 1 of 1,200 on the strongest ArcFace transfer attack (all McNemar p >= 0.25; files `*_q8.csv`). The float results stand.
 - **Preprocessing.** Fixed 128 x 128 crop, no alignment (see the shortcut in `common.py`). eps is measured on that crop; each model resizes it (160 x 160 FaceNet, 112 x 112 ArcFace), so the perturbation the network sees is the bilinear resample of an eps-bounded one.
 - **Overlap with pre-training data.** Not checked: LFW test identities may appear in VGGFace2, CASIA-WebFace or WebFace600K. This affects clean accuracy more than the attack comparisons, which share the same pairs.
 - **Multiple comparisons.** This README quotes about 95 paired p-values. A Bonferroni bar over all of them is 0.05 / 95 = 5e-4. Every headline finding clears it: white-box breaks, MI + DI over PGD on ArcFace, the ensemble with MI + DI over one surrogate, BPDA over naive JPEG, the AT model over the original, the 75 % dial point over JPEG 10 at 8/255, the 50 % surrogate's dodging transfer, the AT gain at 2/255 at matched TAR (p = 1e-18), and the robust ensemble's impersonation gain at 16/255 on 2 of 3 pair samples (p = 0.0002 each). The following are only nominal (5e-4 < p < 0.05) and should be read as suggestive: the MI-alone gains on casia, single-surrogate MI + DI over the plain PGD ensemble on ArcFace impersonation (p = 0.041), the 50 % surrogate's impersonation gain (p = 0.0009), the dial over JPEG at 4/255 (p = 0.023), the PGD-100 gains on the defended models, and the Square-attack cells at 4/255 on the AT model (p = 0.002; the conclusion rests on 0 pairs found by Square only, in every cell).
