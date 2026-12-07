@@ -4,8 +4,9 @@ import torch
 import torch.nn.functional as F
 
 from common import VIT_PATH, AdaFaceViT, JpegDefense, load_vit, mix_weights, sample_pairs
-from metrics import mcnemar_p, rates, threshold_at_far, threshold_at_tar, wilson
+from metrics import holm, mcnemar_p, rates, threshold_at_far, threshold_at_tar, wilson
 from pgd import diverse, ensemble, glasses_mask, pgd, square
+from unseen import paired
 
 
 def test_sample_pairs_gives_half_genuine_half_impostor():
@@ -165,3 +166,17 @@ def test_vit_outputs_unit_norm_embeddings_that_depend_on_the_image():
 @pytest.mark.skipif(not VIT_PATH.exists(), reason="ViT weights not downloaded")
 def test_vit_weights_load_strictly():
     load_vit()  # raises on any missing, extra or misshapen weight
+
+
+def test_holm_matches_hand_computed_values():
+    assert holm([0.01, 0.04, 0.03]) == pytest.approx([0.03, 0.06, 0.06])  # 3 * 0.01; 2 * 0.03; max(0.06, 1 * 0.04)
+    assert holm([0.9, 0.8]) == [1.0, 1.0]
+
+
+def test_paired_counts_gain_and_direction():
+    old, new = dict.fromkeys(range(100), 0), {i: int(i < 20) for i in range(100)}
+    r = paired(old, new)
+    assert (r["old_only"], r["new_only"], r["gain"]) == (0, 20, 0.2) and 0 < r["gain_lo"] < 0.2 < r["gain_hi"]
+    assert paired(new, old)["gain"] == -0.2
+    with pytest.raises(AssertionError):
+        paired(old, {0: 1})
