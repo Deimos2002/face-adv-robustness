@@ -1,0 +1,26 @@
+{
+  "model": "facenet-vggface2-atoccs",
+  "threshold": 0.5203477144241333,
+  "far_target": 0.01,
+  "test": {
+    "tar": 0.9359999895095825,
+    "far": 0.03200000151991844,
+    "accuracy": 0.9520000219345093
+  },
+  "calibration_pairs": {
+    "genuine": 220,
+    "impostor": 220
+  },
+  "bootstrap_95": {
+    "tar": [
+      0.792,
+      0.97
+    ],
+    "far": [
+      0.002,
+      0.06
+    ]
+  },
+  "test_auc": 0.9929,
+  "tar_at_equal_test_far": 0.8999999761581421
+}
