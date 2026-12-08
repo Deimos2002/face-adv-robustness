@@ -5,7 +5,7 @@ How easily can open-source face verifiers be fooled by small, crafted pixel chan
 ## Findings in short
 
 - **White-box:** a 4/255 change per pixel flips every decision of an undefended FaceNet, in both directions.
-- **Transfer:** plain PGD reaches 23.0 % impersonation on ArcFace at 16/255, a model the attacker never queries. Standard boosters, a second surrogate and a half-robust surrogate raise it to 62.0 % (56-64 % over three pair samples).
+- **Transfer:** plain PGD reaches 23.0 % impersonation on ArcFace at 16/255, a model the attacker never queries. Standard boosters, a second surrogate and a half-robust surrogate raise it to 62.0 % (56-64 % over three pair samples). This attack was chosen by its results on ArcFace and has not been tested on another black-box model, so the figure may be optimistic.
 - **JPEG defense:** quality 10 cuts impersonation at 8/255 to 26.0 %, until the attacker accounts for it (88.5 %).
 - **Adversarial fine-tuning:** holds against a white-box attacker (27.0 % at 8/255), at a cost of 22 points of TAR at an equal 1 % FAR. Averaging its weights with the original model's gives settings in between.
 - **Hidden cost:** at an equal 1 % clean FAR, a plain black eyeglass frame leaves the fine-tuned model accepting 5.8 % of genuine pairs, against 76.2 % for the original model.
@@ -502,6 +502,7 @@ What a reviewer should discount, from the code and data as they are:
 - **Preprocessing.** Fixed 128 x 128 crop, no alignment (see the shortcut in `common.py`). eps is measured on that crop; each model resizes it (160 x 160 FaceNet, 112 x 112 ArcFace), so the perturbation the network sees is the bilinear resample of an eps-bounded one.
 - **Overlap with pre-training data.** Not checked: LFW test identities may appear in VGGFace2, CASIA-WebFace or WebFace600K. This affects clean accuracy more than the attack comparisons, which share the same pairs.
 - **Multiple comparisons.** This README quotes about 95 paired p-values. A Bonferroni bar over all of them is 0.05 / 95 = 5e-4. Every headline finding clears it: white-box breaks, MI + DI over PGD on ArcFace, the ensemble with MI + DI over one surrogate, BPDA over naive JPEG, the AT model over the original, the 75 % dial point over JPEG 10 at 8/255, the 50 % surrogate's dodging transfer, the AT gain at 2/255 at matched TAR (p = 1e-18), and the robust ensemble's impersonation gain at 16/255 on 2 of 3 pair samples (p = 0.0002 each). The following are only nominal (5e-4 < p < 0.05) and should be read as suggestive: the MI-alone gains on casia, single-surrogate MI + DI over the plain PGD ensemble on ArcFace impersonation (p = 0.041), the 50 % surrogate's impersonation gain (p = 0.0009), the dial over JPEG at 4/255 (p = 0.023), the PGD-100 gains on the defended models, and the Square-attack cells at 4/255 on the AT model (p = 0.002; the conclusion rests on 0 pairs found by Square only, in every cell).
+- **One black-box target, also used for selection.** The strongest transfer attack was picked by comparing variants on ArcFace, so its 62.0 % may be optimistic and may not carry over to other models. [A test on three unseen models](docs/plan-unseen-targets.md) is planned in detail but has not been run.
 - **One dataset.** LFW only, at 1 % FAR. Operational face verification is evaluated at much lower FAR (e.g. 0.1 % or below), which LFW's 500 test impostor pairs cannot resolve.
 
 ## Roadmap
@@ -514,7 +515,7 @@ Minimal version:
 - [x] Better transfer, first step: momentum (MI-FGSM) and input diversity (DI), ablated on the same pairs
 - [x] Better transfer, second step: DI alone and MI + DI on the two-surrogate ensemble against ArcFace (50 % impersonation at 16/255)
 - [x] Slightly robust surrogates: the dial's 50 % point transfers best (dodging on ArcFace 18 -> 68.5 % at 16/255 with plain PGD; with casia and MI + DI, 62 % impersonation)
-- [ ] Test the frozen transfer attacks on three unseen models ([docs/plan-unseen-targets.md](docs/plan-unseen-targets.md))
+- [ ] Test the frozen transfer attacks on three unseen models: loaders, clean baselines and analysis script ready, attacks not run ([docs/plan-unseen-targets.md](docs/plan-unseen-targets.md))
 - [ ] Better transfer, next: compare with Sibling-Attack / DPA ideas
 - [x] Robustness at matched clean TAR (`scores.py`, `operating_points.py`)
 - [x] Attack a seeded random pair sample instead of the alphabetical first 200 (`--sample`, `--seed`)

@@ -2,6 +2,8 @@
 
 Written 7 December 2026, before any of the target models below was downloaded or attacked. Changes after the first attack run go in the *Deviations* section at the end, with the reason.
 
+**Status, 8 December 2026: not carried out.** Steps 1-3 are done (models, loaders, clean baselines) and the analysis script `unseen.py` is written. No attack run finished, because the laptop used for them shut down twice during the first one. There are no attack results on these models, for or against the hypotheses.
+
 ## Why
 
 The README's strongest transfer attack (50 % dial point + casia, MI + DI) was found by comparing variants on ArcFace. ArcFace is therefore the model the attack was selected on, and its 62.0 % impersonation at 16/255 may be optimistic. A fair test needs targets that played no part in that choice. Yu et al. (2023) give a reason to expect changes: the ranking of 12 transfer attacks changed, and sometimes reversed, with the source and target models.
@@ -95,6 +97,7 @@ So H3 can be missed if the true gain is half of what ArcFace showed. The gains p
 ## Deviations
 
 - **8 December 2026, before any attack result existed:** the PC crashed during the first run, and the batch was restarted from the beginning. ONNX models now run with denormal numbers treated as zero, for speed. On 64 test images the embeddings of all three ONNX models are bit-identical with and without it.
+- **8 December 2026:** the PC shut down again during the first run of the restarted batch. Steps 4 and 5 are on hold.
 
 ## References
 

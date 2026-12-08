@@ -26,7 +26,7 @@ Most of this comes from image classification; it applies directly here.
 - **Keep the target's own preprocessing.** TA-Bench finds that skipping it overstates the attack. For faces, Croft et al. (2025) find that the choice of face detector can cut success by up to 78 %, while the resizing method matters little.
 - **Save real images.** Wang et al. note that many studies evaluate floating-point images that could not be saved as a picture. This repo checks 8-bit rounding (`--quantize`).
 
-Where this repo stands: paired tests, intervals, several pair samples, a noise control and 8-bit checks are in place. Its weak points are a single black-box target, which was also used to select the best attack, and no face detection or alignment. [plan-unseen-targets.md](plan-unseen-targets.md) addresses the first.
+Where this repo stands: paired tests, intervals, several pair samples, a noise control and 8-bit checks are in place. Its weak points are a single black-box target, which was also used to select the best attack, and no face detection or alignment. [plan-unseen-targets.md](plan-unseen-targets.md) would address the first; its attacks have not been run.
 
 ## 3. Unrestricted / generative attacks (diffusion)
 
