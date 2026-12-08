@@ -94,7 +94,7 @@ So H3 can be missed if the true gain is half of what ArcFace showed. The gains p
 
 ## Deviations
 
-None yet.
+- **8 December 2026, before any attack result existed:** the PC crashed during the first run, and the batch was restarted from the beginning. ONNX models now run with denormal numbers treated as zero, for speed. On 64 test images the embeddings of all three ONNX models are bit-identical with and without it.
 
 ## References
 
