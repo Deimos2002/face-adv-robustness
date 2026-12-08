@@ -19,7 +19,7 @@ from pgd import ensemble, glasses_mask, pgd, square
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--surrogates", default="facenet-vggface2", help="comma-separated differentiable models (facenet-*)")
-parser.add_argument("--target", default="facenet-vggface2", help="facenet-vggface2 | facenet-casia | arcface-r50")
+parser.add_argument("--target", default="facenet-vggface2", help="facenet-vggface2 | facenet-casia | arcface-r50 | ... (see common.load_model)")
 parser.add_argument("--n", type=int, default=200, help="pairs attacked per mode")
 parser.add_argument("--steps", type=int, default=20)
 parser.add_argument("--eps", default="0,1,2,4,8,16", help="comma-separated L-inf budgets, in 1/255 units")

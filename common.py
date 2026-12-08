@@ -12,8 +12,13 @@ DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
 # shortcut: fixed 128x128 crop of the 250x250 LFW images instead of MTCNN / 5-point alignment;
 # costs accuracy (more for ArcFace, trained on aligned faces), switch to alignment if a baseline is too weak.
 CROP = (slice(68, 196), slice(61, 189))
-ARCFACE_PATH = Path("models/w600k_r50.onnx")
-ARCFACE_URL = "https://github.com/deepinsight/insightface/releases/download/v0.7/buffalo_l.zip"
+INSIGHTFACE_URL = "https://github.com/deepinsight/insightface/releases/download/v0.7/"
+ONNX_MODELS = {"arcface-r50": ("w600k_r50.onnx", "buffalo_l.zip"),  # ResNet-50, WebFace600K
+               "arcface-mbf": ("w600k_mbf.onnx", "buffalo_sc.zip"),  # MobileFaceNet, WebFace600K
+               "arcface-r100": ("glintr100.onnx", "antelopev2.zip")}  # ResNet-100, Glint360K
+VIT_PATH = Path("models/adaface_vit_base_webface4m.safetensors")
+VIT_URL = ("https://huggingface.co/minchul/cvlface_adaface_vit_base_webface4m/resolve/"
+           "c6fed2ff09ac0a29cccc72c09127ad7b4bd3fa9e/model.safetensors")
 AT_PATH = Path("models/facenet-vggface2-at.pt")  # written by train_at.py
 
 
@@ -31,21 +36,74 @@ class FaceModel(torch.nn.Module):
 
 
 class ArcFaceONNX:
-    """InsightFace ArcFace ResNet-50 (WebFace600K), run with onnxruntime: a black-box target, forward pass only."""
+    """An InsightFace recognition model (ONNX_MODELS), run with onnxruntime: a black-box target, forward pass only."""
 
-    def __init__(self):
+    def __init__(self, name):
         import onnxruntime as ort
 
-        if not ARCFACE_PATH.exists():
-            raise FileNotFoundError(f"{ARCFACE_PATH} missing: download {ARCFACE_URL} and extract w600k_r50.onnx into models/")
+        file, pack = ONNX_MODELS[name]
+        path = Path("models") / file
+        if not path.exists():
+            raise FileNotFoundError(f"{path} missing: download {INSIGHTFACE_URL}{pack} and extract {file} into models/")
         # shortcut: CPU provider avoids matching onnxruntime-gpu to torch's CUDA; fine for ~2000 images per run
-        self.sess = ort.InferenceSession(str(ARCFACE_PATH), providers=["CPUExecutionProvider"])
+        options = ort.SessionOptions()
+        options.add_session_config_entry("session.set_denormal_as_zero", "1")  # same embeddings, 3x faster on glintr100
+        self.sess = ort.InferenceSession(str(path), options, providers=["CPUExecutionProvider"])
         self.input = self.sess.get_inputs()[0].name
 
     def __call__(self, x):
         x = F.interpolate(x.float().cpu(), size=(112, 112), mode="bilinear", align_corners=False)
         out = self.sess.run(None, {self.input: ((x * 255 - 127.5) / 127.5).numpy()})[0]  # RGB, InsightFace normalisation
         return F.normalize(torch.from_numpy(out), dim=1)
+
+
+class ViTBlock(torch.nn.Module):
+    def __init__(self, dim, heads, mlp_ratio):
+        super().__init__()
+        self.heads = heads
+        self.norm1, self.norm2 = torch.nn.LayerNorm(dim), torch.nn.LayerNorm(dim)
+        self.attn = torch.nn.ModuleDict({"qkv": torch.nn.Linear(dim, 3 * dim, bias=False), "proj": torch.nn.Linear(dim, dim)})
+        self.mlp = torch.nn.ModuleDict({"fc1": torch.nn.Linear(dim, mlp_ratio * dim), "fc2": torch.nn.Linear(mlp_ratio * dim, dim)})
+
+    def forward(self, x):
+        n, t, d = x.shape
+        q, k, v = self.attn["qkv"](self.norm1(x)).reshape(n, t, 3, self.heads, d // self.heads).permute(2, 0, 3, 1, 4)
+        x = x + self.attn["proj"](F.scaled_dot_product_attention(q, k, v).transpose(1, 2).reshape(n, t, d))
+        return x + self.mlp["fc2"](F.relu6(self.mlp["fc1"](self.norm2(x))))
+
+
+class AdaFaceViT(torch.nn.Module):
+    """AdaFace ViT-Base (CVLface, WebFace4M). Inference-only rewrite of the published network with the same parameter names,
+    so its weights load strictly without running the repository's code. Used as a target only."""
+
+    def __init__(self, dim=512, depth=24, heads=16, mlp_ratio=3, patch=8):
+        super().__init__()
+        tokens = (112 // patch) ** 2
+        self.patch_embed = torch.nn.ModuleDict({"proj": torch.nn.Conv2d(3, dim, patch, patch)})
+        self.pos_embed = torch.nn.Parameter(torch.zeros(1, tokens, dim))
+        self.blocks = torch.nn.ModuleList(ViTBlock(dim, heads, mlp_ratio) for _ in range(depth))
+        self.norm = torch.nn.LayerNorm(dim)
+        self.feature = torch.nn.Sequential(
+            torch.nn.Linear(dim * tokens, dim, bias=False), torch.nn.BatchNorm1d(dim, eps=2e-5),
+            torch.nn.Linear(dim, 512, bias=False), torch.nn.BatchNorm1d(512, eps=2e-5))
+        self.eval().requires_grad_(False)
+
+    def forward(self, x):
+        x = F.interpolate(x, size=(112, 112), mode="bilinear", align_corners=False)
+        x = self.patch_embed["proj"](x * 2 - 1).flatten(2).transpose(1, 2) + self.pos_embed  # RGB, mean and std 0.5
+        for block in self.blocks:
+            x = block(x)
+        return F.normalize(self.feature(self.norm(x).flatten(1)), dim=1)
+
+
+def load_vit():
+    from safetensors.torch import load_file
+
+    if not VIT_PATH.exists():
+        raise FileNotFoundError(f"{VIT_PATH} missing: download {VIT_URL} and save it under that name")
+    model = AdaFaceViT()
+    model.load_state_dict({k.removeprefix("model.net."): v for k, v in load_file(VIT_PATH).items()})  # strict
+    return model.to(DEVICE)
 
 
 class JpegDefense(torch.nn.Module):
@@ -77,18 +135,20 @@ def load_model(name):
     """'facenet-vggface2', 'facenet-casia', 'facenet-vggface2-at' (adversarially fine-tuned, see train_at.py),
     'facenet-vggface2-at<pct>' (weights pct % of the way from facenet-vggface2 to facenet-vggface2-at),
     'facenet-vggface2-at<tag>[<pct>]' (a variant written by train_at.py --tag <tag>, e.g. -atocc, -atocc75),
-    all differentiable, or 'arcface-r50' (black-box target only).
+    all differentiable, or a black-box target: 'arcface-r50', 'arcface-mbf', 'arcface-r100', 'adaface-vit'.
     Suffix '-jpeg<q>' puts the model behind a JPEG defense of quality q, e.g. 'facenet-vggface2-jpeg75'."""
     name, _, quality = name.partition("-jpeg")
-    if name == "arcface-r50":
-        model = ArcFaceONNX()
+    if name in ONNX_MODELS:
+        model = ArcFaceONNX(name)
+    elif name == "adaface-vit":
+        model = load_vit()
     else:
         weights = {"facenet-vggface2": "vggface2", "facenet-casia": "casia-webface", "facenet-vggface2-at": "vggface2"}
         base, at, rest = name.partition("-at")
         tag = rest.rstrip("0123456789")
         pct = rest[len(tag):]
         if base + at not in weights or not tag.isalpha() and tag or not (pct == "" or 0 <= int(pct) <= 100):
-            raise ValueError(f"unknown model {name!r}; choose from {[*weights, 'arcface-r50']}, '-at' optionally + "
+            raise ValueError(f"unknown model {name!r}; choose from {[*weights, *ONNX_MODELS, 'adaface-vit']}, '-at' optionally + "
                              "'<pct>' (0-100), optionally + '-jpeg<q>'")
         model = FaceModel(weights[base + at])
         if at:

@@ -1,0 +1,26 @@
+{
+  "model": "arcface-mbf",
+  "threshold": 0.29778948426246643,
+  "far_target": 0.01,
+  "test": {
+    "tar": 0.7960000038146973,
+    "far": 0.009999999776482582,
+    "accuracy": 0.8930000066757202
+  },
+  "calibration_pairs": {
+    "genuine": 1100,
+    "impostor": 1100
+  },
+  "bootstrap_95": {
+    "tar": [
+      0.78,
+      0.83
+    ],
+    "far": [
+      0.008,
+      0.018
+    ]
+  },
+  "test_auc": 0.9728,
+  "tar_at_equal_test_far": 0.7979999780654907
+}

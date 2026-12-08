@@ -13,7 +13,7 @@ FAR = 0.01  # 0.1 % would rest on ~1 impostor pair out of LFW train's 1100: too 
 BOOTSTRAP = 1000
 
 parser = argparse.ArgumentParser()
-parser.add_argument("--model", default="facenet-vggface2", help="facenet-vggface2 | facenet-casia | arcface-r50")
+parser.add_argument("--model", default="facenet-vggface2", help="facenet-vggface2 | facenet-casia | arcface-r50 | ... (see common.load_model)")
 args = parser.parse_args()
 
 model = load_model(args.model)

@@ -40,3 +40,12 @@ def mcnemar_p(b, c):
     b, c = int(b), int(c)  # numpy ints would overflow in 2 ** n
     n = b + c
     return min(1.0, 2 * sum(math.comb(n, i) for i in range(min(b, c) + 1)) / 2 ** n)
+
+
+def holm(ps):
+    """Holm (1979) adjusted p-values, in the input order: controls the chance of any false positive over the family."""
+    adjusted, running = [0.0] * len(ps), 0.0
+    for rank, i in enumerate(sorted(range(len(ps)), key=lambda i: ps[i])):
+        running = max(running, (len(ps) - rank) * ps[i])
+        adjusted[i] = min(1.0, running)
+    return adjusted

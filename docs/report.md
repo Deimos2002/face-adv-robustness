@@ -276,6 +276,7 @@ Transfer peaks halfway, in an inverted U (figure 3). The 50 % surrogate, with no
 ## 6. Threats to validity
 
 - **One dataset at one operating point.** LFW, 1 % FAR. Deployed systems run at 0.1 % FAR or below, which LFW's 500 test impostor pairs cannot resolve.
+- **One black-box target, also used for selection.** The strongest transfer attack (section 4.7) was picked by its results on ArcFace, so its rates may be optimistic and may not carry over to other models. A test on three unseen models is [planned](plan-unseen-targets.md) but has not been run.
 - **Pairs share identities,** so the Wilson intervals, which assume independent pairs, are somewhat too narrow.
 - **Calibration of the fine-tuned models** rests on 220 impostor pairs (section 4.3). Their attack success rates carry this uncertainty on top of the Wilson intervals; the matched-TAR comparison avoids it.
 - **Few fine-tuned models.** Plain AT on two training seeds (clean TAR at equal FAR 77.0 and 76.6 %; impersonation at 8/255 27.0 and 32.0 %), and the two occlusion variants on two each. The 50 % variant differs by 31 points of impersonation at 8/255 between its seeds, so single-run differences of that kind should not be trusted. Attempts 1 and 2 were evaluated on the old pair order and their models overwritten.
