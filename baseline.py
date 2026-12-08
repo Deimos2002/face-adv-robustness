@@ -1,4 +1,4 @@
-"""Step 1: fix a model's decision threshold on LFW train pairs, then measure it clean on LFW test pairs."""
+"""Fix a model's decision threshold on LFW train pairs, then measure it clean on LFW test pairs."""
 import argparse
 import json
 from pathlib import Path

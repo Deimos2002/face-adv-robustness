@@ -1,4 +1,4 @@
-"""Step 2-3: PGD crafted on surrogate model(s), success measured on a target model.
+"""PGD crafted on surrogate model(s), success measured on a target model.
 
 surrogate == target -> white-box attack. surrogate != target -> black-box transfer: the attacker never queries the target.
 Defense: target facenet-vggface2-jpeg75 with surrogate facenet-vggface2 is the naive attack (attacker ignores the

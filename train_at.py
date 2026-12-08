@@ -1,4 +1,4 @@
-"""Step 5: adversarial fine-tuning of facenet-vggface2 (Madry et al., 2017).
+"""Adversarial fine-tuning of facenet-vggface2 (Madry et al., 2017).
 
 Training data: every LFW photo of a person with >= 2 photos, except the people in the LFW test pairs and in the
 held-out calibration pairs (every 5th train pair), so thresholds and evaluation only ever see unseen people.
