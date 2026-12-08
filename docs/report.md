@@ -1,6 +1,6 @@
 # Adversarial robustness of open-source face verification on LFW: attacks, transfer, and what defenses buy against an adaptive attacker
 
-Technical report, December 2026. Code, data pointers and every result file: this repository. The README holds the full tables; this report gives the argument and the numbers that carry it.
+Technical report, December 2026. Code, data pointers and every result file: this repository. [results.md](results.md) holds the full tables; this report gives the argument and the numbers that carry it.
 
 ## Abstract
 
@@ -138,7 +138,7 @@ Mild JPEG is nearly free on clean data and is not a defense. JPEG 10 looks like 
 
 ### 4.2 Adversarial fine-tuning
 
-`train_at.py` fine-tunes `facenet-vggface2` (Madry et al. 2017) on LFW people absent from every evaluation and calibration pair: 4,912 photos of 937 people, 4,000 fresh pairs per epoch, PGD-5 at 8/255 for the worst-case probe. Two earlier attempts on a fixed pair list either broke calibration (26 % test FAR) or lost the robustness; the README keeps their numbers.
+`train_at.py` fine-tunes `facenet-vggface2` (Madry et al. 2017) on LFW people absent from every evaluation and calibration pair: 4,912 photos of 937 people, 4,000 fresh pairs per epoch, PGD-5 at 8/255 for the worst-case probe. Two earlier attempts on a fixed pair list either broke calibration (26 % test FAR) or lost the robustness; [results.md](results.md) keeps their numbers.
 
 White-box PGD is already the adaptive attack here, since nothing is hidden. Impersonation success at 2 / 4 / 8 / 16 /255 is 4.5 / 9.5 / **27.0 %** [21.3, 33.5] / 71.5 %, against 84.5 / 100 / 100 / 100 % undefended. Dodging is defended much less: 89.0 % at 8/255.
 
@@ -283,7 +283,7 @@ Transfer peaks halfway, in an inverted U (figure 3). The 50 % surrogate, with no
 - **Float images.** Attacks return floats, a real probe is 8-bit. Rounding to the 8-bit grid (which stays inside the eps ball, since LFW pixels and the budgets are on it) changed 7 of 6,000 decisions across white-box, AT and ArcFace-transfer runs, so the results stand.
 - **Preprocessing.** No face alignment. ArcFace sees a crop it was not trained on, which may lower its clean accuracy and change transfer rates.
 - **Pre-training overlap** with LFW identities was not checked; it affects clean accuracy more than the paired attack comparisons.
-- **Multiple comparisons.** About 95 paired tests are reported in the README. A Bonferroni bar over all of them is 5e-4; every conclusion in this report clears it except those stated as weak, and the 50 % surrogate's impersonation gain (p = 0.0009), which is just above it.
+- **Multiple comparisons.** About 95 paired tests are reported in [results.md](results.md). A Bonferroni bar over all of them is 5e-4; every conclusion in this report clears it except those stated as weak, and the 50 % surrogate's impersonation gain (p = 0.0009), which is just above it.
 
 ## 7. Related work
 
@@ -297,7 +297,7 @@ A crafted change of 4/255 per pixel controls an undefended FaceNet completely. A
 
 ## Reproducibility
 
-Every number above is in a CSV or JSON under `results/`, written by the scripts in this repository; the README's *Run* section lists the commands (steps 1-11); `python figures.py` redraws the figures. Hardware: one RTX 4060 laptop GPU, 32 GB RAM; ArcFace runs on CPU. A FaceNet attack run takes 1-3 minutes, an ArcFace run 5-8 minutes. `pytest` runs the unit tests (22). `python report.py` prints every rate with its Wilson interval; `python report.py A.csv B.csv` runs the paired test between two per-pair files.
+Every number above is in a CSV or JSON under `results/`, written by the scripts in this repository; [reproduce.md](reproduce.md) lists the commands (steps 1-11); `python figures.py` redraws the figures. Hardware: one RTX 4060 laptop GPU, 32 GB RAM; ArcFace runs on CPU. A FaceNet attack run takes 1-3 minutes, an ArcFace run 5-8 minutes. `pytest` runs the unit tests. `python report.py` prints every rate with its Wilson interval; `python report.py A.csv B.csv` runs the paired test between two per-pair files.
 
 ## References
 

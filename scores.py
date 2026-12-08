@@ -1,4 +1,4 @@
-"""Step 6: similarity of every LFW test pair before and after attack, so any threshold can be evaluated afterwards.
+"""Similarity of every LFW test pair before and after attack, so any threshold can be evaluated afterwards.
 
 attack.py attacks only the pairs the target decides correctly at its calibrated threshold, so each success rate
 belongs to one operating point, and two models with different thresholds are compared at different points.

@@ -1,6 +1,6 @@
 """Figures for docs/report.md, as plain SVG (no plotting dependency): python figures.py -> docs/figures/*.svg.
 
-Reads results/attack_*.csv and results/baseline_*.json; the exact numbers are in the README tables.
+Reads results/attack_*.csv and results/baseline_*.json; the exact numbers are in docs/results.md.
 """
 import csv
 import json
